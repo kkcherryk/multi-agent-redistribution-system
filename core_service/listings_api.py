@@ -52,6 +52,9 @@ class ListingIn(BaseModel):
         return v
 
 
+from . import files
+
+
 def build_router(*, get_db, caller_portal, require_admin, upload_dir: Path, radius_km: float,
                  on_listing_created=None) -> APIRouter:
     r = APIRouter(prefix="/internal")
@@ -147,10 +150,10 @@ def build_router(*, get_db, caller_portal, require_admin, upload_dir: Path, radi
         p = listings.photo_for(db, listing_id)
         if p is None or not listings.can_view_photo(db, listing, portal, viewer_id, radius_km):
             raise HTTPException(status_code=404, detail="photo not found")
-        path = upload_dir / p.storage_key
-        if not path.exists():
+        data = files.load(db, upload_dir, p.storage_key)
+        if data is None:
             raise HTTPException(status_code=404, detail="photo file missing")
-        return Response(path.read_bytes(), media_type=p.content_type,
+        return Response(data, media_type=p.content_type,
                         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
     @r.get("/listings")

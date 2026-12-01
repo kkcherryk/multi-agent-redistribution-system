@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from shared.geo import haversine_km
 
+from . import files
 from .accounts import record_event
 from .models import (Account, AccountStatus, Assignment, FoodListing, ListingNotification, ListingPhoto,
                      ListingStatus, NgoProfile, RestaurantProfile, new_id, utcnow)
@@ -117,8 +118,7 @@ def create_listing(db: Session, restaurant: Account, data: dict, photo: tuple[st
     db.add(listing)
     db.flush()
     key = new_id()
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    (upload_dir / key).write_bytes(blob)
+    files.save(db, upload_dir, key, blob)
     db.add(ListingPhoto(listing_id=listing.id, filename=_safe_filename(filename), content_type=ctype,
                         size_bytes=len(blob), storage_key=key))
     record_event(db, "listing.created", portal=portal, actor_id=restaurant.id, subject_id=listing.id,

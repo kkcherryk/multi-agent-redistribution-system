@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, LargeBinary, UniqueConstraint
 from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -126,6 +126,15 @@ class NgoProfile(Base):
     available: Mapped[bool] = mapped_column(Boolean, default=False)
     availability_changed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+
+
+class StoredFile(Base):
+    """Bytes of an uploaded file, used only with a hosted database (see files.py)."""
+
+    __tablename__ = "stored_files"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Document(Base):
@@ -356,8 +365,8 @@ class AgentMessage(Base):
     __tablename__ = "agent_messages"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    sender: Mapped[str] = mapped_column(String(40), index=True)
-    recipient: Mapped[str] = mapped_column(String(40), index=True)  # agent name, "host", "broadcast" or an account id
+    sender: Mapped[str] = mapped_column(String(60), index=True)
+    recipient: Mapped[str] = mapped_column(String(60), index=True)  # agent name, "host", "broadcast" or an account id
     topic: Mapped[str] = mapped_column(String(60), index=True)
     listing_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     payload: Mapped[dict] = mapped_column(JSON, default=dict)

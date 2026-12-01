@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: food-redistribution-api
+    runtime: python
+    plan: free
+    autoDeploy: false
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn deploy.gateway:build --factory --host 0.0.0.0 --port $PORT --no-proxy-headers
+    healthCheckPath: /health
+    envVars:
+      - {key: PYTHON_VERSION, value: 3.12.8}
+      - {key: FRS_COOKIE_SECURE, value: "1"}
+      - {key: FRS_CORE_PORT, value: "8999"}
+      - {key: FRS_DB_URL, sync: false}
+      - {key: FRS_FRONTEND_ORIGIN, sync: false}
+      - {key: FRS_ADMIN_URL, sync: false}
+      - {key: FRS_RESTAURANT_URL, sync: false}
+      - {key: FRS_NGO_URL, sync: false}
+      - {key: FRS_LANDING_URL, sync: false}
+      - {key: FRS_GOOGLE_CLIENT_ID, sync: false}
+      - {key: FRS_HOST_EMAIL, sync: false}
+      - {key: FRS_HOST_PASSWORD, sync: false}
+      - {key: FRS_ADMIN_SERVICE_KEY, generateValue: true}
+      - {key: FRS_RESTAURANT_SERVICE_KEY, generateValue: true}
+      - {key: FRS_NGO_SERVICE_KEY, generateValue: true}
+      - {key: FRS_ADMIN_JWT_SECRET, generateValue: true}
+      - {key: FRS_RESTAURANT_JWT_SECRET, generateValue: true}
+      - {key: FRS_NGO_JWT_SECRET, generateValue: true}

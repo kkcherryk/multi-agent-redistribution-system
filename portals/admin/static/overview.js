@@ -59,7 +59,7 @@
       ["review", "Waiting for review", queue.length, queue.length ? "applications" : "all caught up", "queue", "c-amber"],
       ["food", "Open food", open, "waiting for an NGO", "listings", "c-orange"],
       ["truck", "On the way", moving, "pickups in progress", "map", "c-blue"],
-      ["done", "Delivered", done, `${meals.toLocaleString("en-IN")} meals so far`, "listings", "c-green"],
+      ["done", "Delivered or stored", done, `${meals.toLocaleString("en-IN")} portions so far`, "listings", "c-green"],
       ["people", "NGO agents available", available, `of ${agents.length} agents`, "agents", "c-teal"],
     ];
     const k = $("ov-kpis");

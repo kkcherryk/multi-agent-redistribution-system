@@ -1,0 +1,44 @@
+// Firebase only: sends every /api/... call to the Render backend with the signed-in session, including photos.
+(function () {
+  const { base, app } = window.FRS_DEPLOY, KEY = "frs_session_" + app;
+  const isApi = (u) => typeof u === "string" && u.startsWith("/api/");
+  const plain = window.fetch.bind(window);
+  const call = async (u, opts = {}) => {
+    const headers = new Headers(opts.headers || {});
+    const token = sessionStorage.getItem(KEY);
+    if (token) headers.set("Authorization", "Bearer " + token);
+    const res = await plain(base + "/" + app + u, { ...opts, headers, credentials: "omit" });
+    const next = res.headers.get("X-FRS-Session");
+    if (next !== null) next ? sessionStorage.setItem(KEY, next) : sessionStorage.removeItem(KEY);
+    return res;
+  };
+  window.fetch = async (u, opts) => {
+    if (!isApi(u)) return plain(u, opts);
+    try { return await call(u, opts); } finally { if (u === "/api/logout") sessionStorage.removeItem(KEY); }
+  };
+  const blob = async (u) => {
+    const res = await call(u);
+    if (!res.ok) throw new Error("File not available");
+    return URL.createObjectURL(await res.blob());
+  };
+  const set = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function (k, v) {
+    if (this.tagName === "IMG" && k === "src" && isApi(v)) {
+      blob(v).then((b) => set.call(this, k, b)).catch(() => {});
+      return;
+    }
+    set.call(this, k, v);
+  };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a");
+    const href = a && a.getAttribute("href");
+    if (!isApi(href)) return;
+    e.preventDefault();
+    const tab = a.hasAttribute("download") ? null : window.open("", "_blank");
+    blob(href).then((b) => {
+      if (tab) { tab.opener = null; tab.location = b; return; }
+      const d = document.createElement("a");
+      d.href = b; d.download = href.includes("/export") ? "account-export.json" : "file"; d.click();
+    }).catch(() => { if (tab) tab.close(); alert("This file could not be opened."); });
+  }, true);
+})();

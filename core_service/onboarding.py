@@ -8,6 +8,7 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from . import files
 from .accounts import record_event
 from .models import Account, AccountStatus, Document, NgoProfile, RestaurantProfile, Review, new_id, utcnow
 
@@ -188,8 +189,7 @@ def add_document(db: Session, account: Account, *, kind: str, filename: str, dat
         else:
             raise RuleError(f"at most {rule.max_count} files allowed for {rule.label}; remove one first")
     storage_key = new_id()
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    (upload_dir / storage_key).write_bytes(data)
+    files.save(db, upload_dir, storage_key, data)
     doc = Document(account_id=account.id, kind=kind, filename=_safe_filename(filename), content_type=ctype,
                    size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), storage_key=storage_key)
     db.add(doc)
@@ -203,10 +203,10 @@ def delete_document(db: Session, account: Account, doc: Document, *, upload_dir:
                     check_editable: bool = True) -> None:
     if check_editable:
         _require_editable(account)
-    path = upload_dir / doc.storage_key
+    key = doc.storage_key
     db.delete(doc)
     db.flush()
-    path.unlink(missing_ok=True)
+    files.remove(db, upload_dir, key)
     record_event(db, "document.deleted", portal=portal, actor_id=account.id, subject_id=account.id, kind=doc.kind)
 
 

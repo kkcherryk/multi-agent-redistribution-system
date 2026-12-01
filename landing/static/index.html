@@ -84,7 +84,7 @@
     </div>
     <div class="about-text">
       <h2 class="reveal">About us</h2>
-      <p class="reveal d1">We believe good food should never end up in a bin while someone nearby goes hungry. That is why we built the <b>Multi-Agent Food Redistribution System</b> - to bring restaurants and NGOs together so surplus food reaches people while it is still fresh and safe. Behind the scenes, our smart agents use trust-aware negotiation and reinforcement learning to make every pickup faster and more reliable.</p>
+      <p class="reveal d1">We believe good food should never end up in a bin while someone nearby goes hungry. That is why we built the <b>Multi-Agent Food Redistribution System</b> - to bring restaurants and NGOs together so surplus food reaches people while it is still fresh and safe. Behind the scenes, our agents negotiate pickups, weigh trust and travel time, and ask more people when food is at risk of going to waste.</p>
       <div class="vm">
         <div class="vm-item reveal d2"><h3>Our vision</h3><p>A city where every surplus meal finds someone who needs it.</p></div>
         <div class="vm-item reveal d3"><h3>Our mission</h3><p>Make donating food as easy as posting it - and collecting it as quick as one tap - for every restaurant and NGO.</p></div>
@@ -144,7 +144,7 @@
       <li><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9.5 7.5c0-1.5 1-1.5 1-3M13.5 7.5c0-1.5 1-1.5 1-3"/><path d="M8 20h8"/></svg></span><em>Step 01</em><b>Food listed</b><small>A restaurant posts its surplus</small></li>
       <li><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><em>Step 02</em><b>Needs found</b><small>Agents look for NGOs that can use it</small></li>
       <li><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M8 20h8M5 7.5h14"/><path d="M5 7.5 2.5 13a2.6 2.6 0 0 0 5 0z"/><path d="M19 7.5 16.5 13a2.6 2.6 0 0 0 5 0z"/></svg></span><em>Step 03</em><b>Negotiation</b><small>Trust, distance and time are weighed</small></li>
-      <li><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.5 2.5 5-5.2"/></svg></span><em>Step 04</em><b>Assigned</b><small>The best NGO gets the donation</small></li>
+      <li><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.5 2.5 5-5.2"/></svg></span><em>Step 04</em><b>Assigned</b><small>An NGO accepts the donation</small></li>
       <li><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 6.5h11v10h-11z"/><path d="M13.5 10h4l3 3.2v3.3h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="16.8" cy="17.5" r="1.8"/></svg></span><em>Step 05</em><b>On the way</b><small>Pickup is coordinated and tracked</small></li>
       <li><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.8 12 4l8.5 3.8L12 11.6z"/><path d="M3.5 7.8v8.4L12 20l8.5-3.8V7.8M12 11.6V20"/></svg></span><em>Step 06</em><b>Collected</b><small>Food is checked and received</small></li>
       <li><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z"/></svg></span><em>Step 07</em><b>Delivered</b><small>It reaches people who need it</small></li>
@@ -165,7 +165,7 @@
         <li class="reveal d2"><i style="--c:#1d6fb8"></i><b>Logistics</b> plan the quickest pickup</li>
         <li class="reveal d2"><i style="--c:#8b5cf6"></i><b>Storage &amp; backup</b> step in if a pickup fails</li>
         <li class="reveal d3"><i style="--c:#0b93b8"></i><b>Trust-aware negotiation</b> favours reliable partners</li>
-        <li class="reveal d3"><i style="--c:#e2574c"></i><b>Reinforcement learning</b> improves every dispatch</li>
+        <li class="reveal d3"><i style="--c:#e2574c"></i><b>Reinforcement learning</b> can rank who is asked first</li>
       </ul>
     </div>
     <div class="net reveal d1" aria-hidden="true">
@@ -201,9 +201,9 @@
 <section class="impact" id="impact">
   <div class="wrap">
     <h2 class="section-title center reveal">Our impact so far</h2>
-    <p class="section-lead center reveal d1">Live totals from the platform - every number is a real donation that reached people.</p>
+    <p class="section-lead center reveal d1">Totals recorded by this prototype, including demo and test donations.</p>
     <div class="stats" id="stats" aria-busy="true">
-      <div class="stat s-meals reveal"><i aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9.5 7.5c0-1.5 1-1.5 1-3M13.5 7.5c0-1.5 1-1.5 1-3"/><path d="M8 20h8"/></svg></i><b class="count" data-key="meals_delivered">-</b><span>meals delivered</span><small class="stat-extra" id="kg-extra" hidden></small></div>
+      <div class="stat s-meals reveal"><i aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9.5 7.5c0-1.5 1-1.5 1-3M13.5 7.5c0-1.5 1-1.5 1-3"/><path d="M8 20h8"/></svg></i><b class="count" data-key="meals_delivered">-</b><span>portions collected</span><small class="stat-extra" id="kg-extra" hidden></small></div>
       <div class="stat s-done reveal d1"><i aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.5 2.5 5-5.2"/></svg></i><b class="count" data-key="donations_completed">-</b><span>donations completed</span></div>
       <div class="stat s-rest reveal d2"><i aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20"/></svg></i><b class="count" data-key="restaurants">-</b><span>restaurants donating</span></div>
       <div class="stat s-ngo reveal d3"><i aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c0-3.4 2.7-6 6-6s6 2.6 6 6"/><circle cx="17.2" cy="9.3" r="2.5"/><path d="M16 14.3c2.8-.4 5 1.8 5 4.7"/></svg></i><b class="count" data-key="ngos">-</b><span>NGOs on board</span></div>
@@ -243,7 +243,7 @@
       <p class="orbit-lead reveal d2">Every photo around the circle is one step of the same journey - food cooked with care, picked up on time and shared with dignity.</p>
       <ul class="journey">
         <li class="reveal d2"><i style="--c:#e08a00"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9.5 7.5c0-1.5 1-1.5 1-3M13.5 7.5c0-1.5 1-1.5 1-3"/><path d="M8 20h8"/></svg></i><span><b>Cooked with care</b>Fresh surplus from restaurant kitchens, posted the moment it's ready.</span></li>
-        <li class="reveal d3"><i style="--c:#0b93b8"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 6.5h11v10h-11z"/><path d="M13.5 10h4l3 3.2v3.3h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="16.8" cy="17.5" r="1.8"/></svg></i><span><b>Picked up on time</b>The nearest trusted NGO collects it well before its safe-until time.</span></li>
+        <li class="reveal d3"><i style="--c:#0b93b8"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 6.5h11v10h-11z"/><path d="M13.5 10h4l3 3.2v3.3h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="16.8" cy="17.5" r="1.8"/></svg></i><span><b>Picked up on time</b>A nearby verified NGO accepts it and collects it before its safe-until time.</span></li>
         <li class="reveal d3"><i style="--c:#3a9a37"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z"/></svg></i><span><b>Shared with dignity</b>Delivered to shelters, orphanages and old-age homes as a proper meal.</span></li>
       </ul>
       <blockquote class="orbit-quote reveal d3">“Saving food is not just reducing waste. <span>It is giving someone another chance to have a meal.</span>”</blockquote>

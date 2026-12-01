@@ -8,6 +8,9 @@ from sqlalchemy.pool import StaticPool
 
 
 def make_engine(db_url: str) -> Engine:
+    for prefix in ("postgres://", "postgresql://"):  # the form hosts such as Neon give out
+        if db_url.startswith(prefix):
+            db_url = "postgresql+psycopg://" + db_url[len(prefix):]
     if db_url.startswith("sqlite"):
         kwargs: dict = {"connect_args": {"check_same_thread": False}}
         if ":memory:" in db_url or db_url == "sqlite://":

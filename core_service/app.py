@@ -42,6 +42,9 @@ def account_out(account: Account, ngo_profile: NgoProfile | None = None) -> dict
     return data
 
 
+from . import files
+
+
 def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path | None = None,
                     match_radius_km: float = listings.DEFAULT_RADIUS_KM,
                     agents_interval_seconds: float | None = None, policy_path: Path | None = None) -> FastAPI:
@@ -254,10 +257,10 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
         if doc is None or (portal != "admin" and account_id != doc.account_id):
             raise HTTPException(status_code=404, detail="document not found")
         visible_account(db, doc.account_id, portal)
-        path = upload_dir / doc.storage_key
-        if not path.exists():
+        data = files.load(db, upload_dir, doc.storage_key)
+        if data is None:
             raise HTTPException(status_code=404, detail="document file missing")
-        return Response(path.read_bytes(), media_type=doc.content_type,
+        return Response(data, media_type=doc.content_type,
                         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
     @app.post("/internal/accounts/{account_id}/submit")

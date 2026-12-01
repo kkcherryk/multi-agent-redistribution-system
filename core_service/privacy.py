@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from shared.security import hash_password
 
+from . import files
 from .agents.runtime import Agent
 from .models import (Account, AccountStatus, AgentLocation, AgentMessage, Assignment, AssignmentStatus,
                      BackupVolunteer, Document, Event, FoodListing, ListingStatus, LocationPing, NgoProfile,
@@ -135,7 +136,7 @@ def erase_account(db: Session, account: Account, *, upload_dir: Path, host_id: s
         raise HTTPException(status_code=409, detail="finish or cancel this account's open food, pickups and stored "
                                                     "food before erasing it")
     for doc in db.scalars(select(Document).where(Document.account_id == aid)):
-        (upload_dir / doc.storage_key).unlink(missing_ok=True)
+        files.remove(db, upload_dir, doc.storage_key)
     for model, col in ((Document, Document.account_id), (AgentLocation, AgentLocation.agent_id),
                        (LocationPing, LocationPing.agent_id), (Notification, Notification.account_id),
                        (BackupVolunteer, BackupVolunteer.agent_id), (TrustNote, TrustNote.account_id)):
