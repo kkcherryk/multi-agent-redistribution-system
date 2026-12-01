@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 
 
 def make_engine(db_url: str) -> Engine:
+    db_url = db_url.strip()
     for prefix in ("postgres://", "postgresql://"):  # the form hosts such as Neon give out
         if db_url.startswith(prefix):
             db_url = "postgresql+psycopg://" + db_url[len(prefix):]
@@ -26,4 +27,4 @@ def make_engine(db_url: str) -> Engine:
             cur.close()
 
         return engine
-    return create_engine(db_url, pool_pre_ping=True)
+    return create_engine(db_url.strip(), pool_pre_ping=True, connect_args={"connect_timeout": 20, "prepare_threshold": None})

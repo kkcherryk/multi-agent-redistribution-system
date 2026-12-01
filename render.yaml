@@ -12,11 +12,11 @@ services:
       - {key: FRS_COOKIE_SECURE, value: "1"}
       - {key: FRS_CORE_PORT, value: "8999"}
       - {key: FRS_DB_URL, sync: false}
-      - {key: FRS_FRONTEND_ORIGIN, sync: false}
-      - {key: FRS_ADMIN_URL, sync: false}
-      - {key: FRS_RESTAURANT_URL, sync: false}
-      - {key: FRS_NGO_URL, sync: false}
-      - {key: FRS_LANDING_URL, sync: false}
+      - {key: FRS_FRONTEND_ORIGIN, value: "https://multiagent-food-redistribution.web.app"}
+      - {key: FRS_ADMIN_URL, value: "https://multiagent-food-redistribution.web.app/host/"}
+      - {key: FRS_RESTAURANT_URL, value: "https://multiagent-food-redistribution.web.app/restaurant/"}
+      - {key: FRS_NGO_URL, value: "https://multiagent-food-redistribution.web.app/ngo/"}
+      - {key: FRS_LANDING_URL, value: "https://multiagent-food-redistribution.web.app/"}
       - {key: FRS_GOOGLE_CLIENT_ID, sync: false}
       - {key: FRS_HOST_EMAIL, sync: false}
       - {key: FRS_HOST_PASSWORD, sync: false}

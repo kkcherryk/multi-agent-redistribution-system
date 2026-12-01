@@ -18,7 +18,7 @@ PORTALS = ("admin", "restaurant", "ngo")
 
 class Gateway:
     def __init__(self, apps: dict, origins: set[str]) -> None:
-        self.apps, self.origins = apps, origins
+        self.apps, self.origins, self.error, self.ready = apps, origins, False, bool(apps)
 
     async def _plain(self, send, status: int, body: bytes, headers=()) -> None:
         await send({"type": "http.response.start", "status": status,
@@ -36,9 +36,15 @@ class Gateway:
             return
         name, _, rest = scope["path"].lstrip("/").partition("/")
         if name == "health":
+            if self.error:
+                return await self._plain(send, 503, b'{"status":"failed, see the log"}')
             return await self._plain(send, 200, b'{"status":"ok"}')
+        if not self.ready and scope["method"] != "OPTIONS" and name in (*PORTALS, "landing"):
+            origin = dict(scope["headers"]).get(b"origin", b"")
+            allow = [(b"access-control-allow-origin", origin)] if origin.decode("latin-1") in self.origins else []
+            return await self._plain(send, 503, b'{"detail":"The service is starting. Please try again in a minute."}', allow)
         app, rest = self.apps.get(name), "/" + rest
-        if app is None or not rest.startswith("/api/"):
+        if (app is None and self.ready) or name not in (*PORTALS, "landing") or not rest.startswith("/api/"):
             return await self._plain(send, 404, b'{"detail":"not found"}')
         head = {k.lower(): v for k, v in scope["headers"]}
         origin = head.get(b"origin", b"").decode("latin-1")
@@ -86,7 +92,7 @@ def start_core(settings) -> None:
     from shared.config import DEFAULT_PORTS
 
     port = int(os.environ.get("FRS_CORE_PORT", DEFAULT_PORTS["core"]))
-    server = uvicorn.Server(uvicorn.Config(build_default_app(), host="127.0.0.1", port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(build_default_app(), host="127.0.0.1", port=port, log_config=None))
     server.install_signal_handlers = lambda: None
     threading.Thread(target=server.run, daemon=True, name="core").start()
     for _ in range(240):
@@ -115,14 +121,41 @@ def ensure_host(settings) -> None:
 
 
 def build() -> Gateway:
-    from landing.app import build_default_app as landing
-    from portals.admin.app import build_default_app as admin
-    from portals.ngo.app import build_default_app as ngo
-    from portals.restaurant.app import build_default_app as restaurant
-    from shared.config import get_settings
-
+    """Open the port at once (a slow free server must answer health checks), then start everything in the background."""
     origins = {o.strip().rstrip("/") for o in os.environ["FRS_FRONTEND_ORIGIN"].split(",") if o.strip()}
-    settings = get_settings()
-    start_core(settings)
-    ensure_host(settings)
-    return Gateway({"admin": admin(), "restaurant": restaurant(), "ngo": ngo(), "landing": landing()}, origins)
+    gateway = Gateway({}, origins)
+
+    def start() -> None:
+        def log(text):
+            print("FRS:", text, flush=True)
+        try:
+            log("loading the application")
+            from landing.app import build_default_app as landing
+            from portals.admin.app import build_default_app as admin
+            from portals.ngo.app import build_default_app as ngo
+            from portals.restaurant.app import build_default_app as restaurant
+            from shared.config import get_settings
+
+            settings = get_settings()
+            log("connecting to the database and starting the core service")
+            start_core(settings)
+            log("checking the host account")
+            ensure_host(settings)
+            gateway.apps = {"admin": admin(), "restaurant": restaurant(), "ngo": ngo(), "landing": landing()}
+            gateway.ready = True
+            log("ready")
+        except Exception as exc:  # the type only: messages can contain the database address
+            gateway.error = True
+            where = exc.__traceback__
+            while where.tb_next:
+                where = where.tb_next
+            reason = str(getattr(exc, "orig", exc)) if isinstance(exc, RuntimeError) else ""
+            text = str(getattr(exc, "orig", ""))
+            for known in ("password authentication failed", "could not translate host name", "failed to resolve host",
+                          "timeout expired", "does not exist", "invalid"):
+                if known in text:
+                    reason = known
+            log(f"START FAILED: {type(exc).__name__} {reason} ({os.path.basename(where.tb_frame.f_code.co_filename)}:{where.tb_lineno})")
+
+    threading.Thread(target=start, daemon=True, name="start").start()
+    return gateway
