@@ -152,9 +152,22 @@ def _require_editable(account: Account) -> None:
         raise RuleError(f"the application cannot be changed while it is '{account.status}'")
 
 
+# One place, one account: a licence or registration number may belong to only one account.
+UNIQUE_IDS = {"restaurant": ("licence_number", "food licence number"), "ngo": ("ngo_registration_id", "NGO registration ID")}
+
+
+def _id_key(value: str) -> str:
+    return "".join(ch for ch in str(value).upper() if ch.isalnum())
+
+
 def save_profile(db: Session, account: Account, data: dict, *, portal: str):
     _require_editable(account)
     model = PROFILE_MODELS[account.role]
+    field, label = UNIQUE_IDS[account.role]
+    key = _id_key(data.get(field, ""))
+    if key and any(other.account_id != account.id and _id_key(getattr(other, field)) == key
+                   for other in db.scalars(select(model))):
+        raise RuleError(f"another account already uses this {label}; each place can have only one account", 409)
     profile = db.get(model, account.id)
     if profile is None:
         profile = model(account_id=account.id, **data)

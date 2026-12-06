@@ -53,6 +53,7 @@ class PostState:
     escalated_at: float | None = None
     rescued_by_escalation: bool = False
     givebacks: int = 0
+    breakdowns: int = 0
 
 
 class Simulation:
@@ -151,6 +152,15 @@ class Simulation:
         ps.rescued_by_escalation = not normally_eligible
         to_restaurant = road_km(agent.ngo.base, ps.post.restaurant.pos)
         arrive = self.now + travel_minutes(to_restaurant)
+        crash = self.draw(ps.post.id, agent.ngo.id, ps.attempts, "breakdown")
+        if self.cfg.breakdown_prob and crash.random() < self.cfg.breakdown_prob:
+            # the vehicle breaks down halfway: the time is lost, the food is offered again (escalation can send backup)
+            stuck = self.now + travel_minutes(to_restaurant) / 2
+            self.km += to_restaurant / 2
+            offer["outcome"], offer["km"] = "breakdown", to_restaurant / 2
+            agent.busy_until = float("inf")
+            self.schedule(stuck, "breakdown", ps.post.id, agent.ngo.id)
+            return
         self.km += to_restaurant
         if arrive > ps.post.expires_at:          # too late: the food expired on the way
             offer["outcome"], offer["km"] = "late", to_restaurant
@@ -161,16 +171,17 @@ class Simulation:
         back = road_km(ps.post.restaurant.pos, agent.ngo.base)
         self.km += back
         offer["outcome"], offer["km"] = "saved", to_restaurant + back
+        offer["backup_rescue"] = ps.escalation == "backup" and not agent.ngo.available(self.now)
         ps.status, ps.picked_up_at = "saved", arrive
         agent.successes += 1
         agent.pickups += 1
         agent.job_times.append(self.now)
         agent.busy_until = arrive + STOP_MINUTES + travel_minutes(back) + STOP_MINUTES
 
-    def on_giveback(self, ps: PostState, agent: AgentState) -> None:
+    def on_giveback(self, ps: PostState, agent: AgentState, count: bool = True) -> None:
         agent.busy_until = self.now
         agent.failures += 1
-        ps.givebacks += 1
+        ps.givebacks += count
         ps.declined.add(agent.ngo.id)
         ps.status = "open"
         self.on_dispatch(ps)
@@ -187,6 +198,10 @@ class Simulation:
                 self.on_dispatch(ps)
             elif kind == "response":
                 self.on_response(ps, self.agents[data[1]], data[2])
+            elif kind == "breakdown":
+                ps.breakdowns += 1
+                self.on_giveback(ps, self.agents[data[1]], count=False)
+                self.agents[data[1]].busy_until = self.now + 60  # the agent needs an hour to sort out the vehicle
             elif kind == "giveback":
                 self.on_giveback(ps, self.agents[data[1]])
             elif kind == "expire" and ps.status == "open":

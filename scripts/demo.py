@@ -57,12 +57,13 @@ def run_story(host, rest, ngo, *, host_email: str, host_password: str, tag: str 
 
     # --- restaurant onboarding (Modules 1, 2, 5)
     r_email = f"demo-restaurant-{tag}@example.org"
+    num = str(int.from_bytes(str(tag).encode(), "big") % 10**8).zfill(8)  # phone and IDs differ in every run
     ok_json(rest.post("/api/register", json={"email": r_email, "password": "demo-pass-123",
-                                             "display_name": "Demo Kitchen", "phone": "+91 90000 11111"}),
+                                             "display_name": "Demo Kitchen", "phone": f"+91 91{num}"}),
             "restaurant registration", 201)
     ok_json(rest.put("/api/profile", json={"applicant_name": "Asha Rao", "restaurant_name": f"Demo Kitchen {tag}",
                                            "address": "12 MG Road, Bengaluru", **BENGALURU,
-                                           "licence_number": "FSSAI-1234567890"}), "restaurant profile")
+                                           "licence_number": f"FSSAI-DEMO-{num}"}), "restaurant profile")
     for kind, name, data, ctype in (("restaurant_photo", "shop.png", PNG, "image/png"),
                                     ("food_licence", "licence.pdf", PDF, "application/pdf"),
                                     ("identity_proof", "id.jpg", JPEG, "image/jpeg")):
@@ -81,9 +82,9 @@ def run_story(host, rest, ngo, *, host_email: str, host_password: str, tag: str 
     # --- NGO onboarding (Modules 3, 5)
     n_email = f"demo-ngo-{tag}@example.org"
     ok_json(ngo.post("/api/register", json={"email": n_email, "password": "demo-pass-123",
-                                            "display_name": "Demo Helpers", "phone": "+91 90000 33333"}),
+                                            "display_name": "Demo Helpers", "phone": f"+91 93{num}"}),
             "NGO registration", 201)
-    ok_json(ngo.put("/api/profile", json={"ngo_name": f"Demo Helpers {tag}", "ngo_registration_id": "NGO-KA-2024-77",
+    ok_json(ngo.put("/api/profile", json={"ngo_name": f"Demo Helpers {tag}", "ngo_registration_id": f"NGO-DEMO-{num}",
                                           "representative_name": "Ravi Kumar", "address": "4 Church St, Bengaluru",
                                           "latitude": 12.9740, "longitude": 77.6070}), "NGO profile")
     for kind, name, data, ctype in (("representative_photo", "me.jpg", JPEG, "image/jpeg"),
@@ -120,7 +121,7 @@ def run_story(host, rest, ngo, *, host_email: str, host_password: str, tag: str 
     ok_json(ngo.post(f"/api/listings/{lid}/accept"), "accept")
     check(any("will collect your food" in t for t in unread_titles(rest)), "restaurant was not told about the pickup")
     rest_view = [x for x in ok_json(rest.get("/api/listings"), "restaurant listings") if x["id"] == lid][0]
-    check(rest_view["assignment"]["phone"] == "+91 90000 33333", "restaurant cannot see the collector's phone")
+    check(rest_view["assignment"]["phone"] == f"+91 93{num}", "restaurant cannot see the collector's phone")
     step("NGO accepted; the restaurant was notified and can see the collector's phone")
     ok_json(ngo.post(f"/api/pickups/{lid}/start", json={}), "start pickup")
     ok_json(ngo.post(f"/api/pickups/{lid}/inspection", json={"decision": "collect", "actual_quantity": 40,

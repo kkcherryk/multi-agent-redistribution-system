@@ -28,6 +28,7 @@ class ScenarioConfig:
     flaky_giveback: float = 0.4      # give-back chance for a flaky NGO
     reliable_giveback: float = 0.05  # give-back chance for everyone else
     backup_share: float = 0.2        # share of NGOs opted in as backup collectors
+    breakdown_prob: float = 0.0      # chance the vehicle breaks down on the way to a pickup (0 = off)
     min_shelf_hours: float = 2.0
     max_shelf_hours: float = 8.0
 
@@ -39,7 +40,7 @@ class ScenarioConfig:
             if not lo <= v <= hi:
                 raise ValueError(f"{name} must be between {lo} and {hi}")
         for name in ("availability", "accept_prob", "flaky_share", "flaky_giveback", "reliable_giveback",
-                     "backup_share"):
+                     "backup_share", "breakdown_prob"):
             if not 0 <= getattr(self, name) <= 1:
                 raise ValueError(f"{name} must be between 0 and 1")
         if not 0.5 <= self.min_shelf_hours <= self.max_shelf_hours <= 72:

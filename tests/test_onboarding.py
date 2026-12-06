@@ -21,7 +21,8 @@ def upload(client, kind, data=PNG, name="file.png", ctype="image/png"):
 
 def complete_restaurant(client, email="cook@example.org"):
     assert client.post("/api/register", json=applicant(email=email)).status_code == 201
-    assert client.put("/api/profile", json=RESTAURANT_PROFILE).status_code == 200
+    profile = RESTAURANT_PROFILE if email == "cook@example.org" else {**RESTAURANT_PROFILE, "licence_number": "LIC-" + email}
+    assert client.put("/api/profile", json=profile).status_code == 200
     assert upload(client, "restaurant_photo").status_code == 201
     assert upload(client, "food_licence", PDF, "licence.pdf", "application/pdf").status_code == 201
     assert upload(client, "identity_proof", JPEG, "id.jpg", "image/jpeg").status_code == 201
@@ -29,7 +30,8 @@ def complete_restaurant(client, email="cook@example.org"):
 
 def complete_ngo(client, email="ngo@example.org"):
     assert client.post("/api/register", json=applicant(email=email, name="Helping Hands")).status_code == 201
-    assert client.put("/api/profile", json=NGO_PROFILE).status_code == 200
+    profile = NGO_PROFILE if email == "ngo@example.org" else {**NGO_PROFILE, "ngo_registration_id": "REG-" + email}
+    assert client.put("/api/profile", json=profile).status_code == 200
     assert upload(client, "representative_photo", JPEG, "me.jpg", "image/jpeg").status_code == 201
     assert upload(client, "ngo_registration", PDF, "reg.pdf", "application/pdf").status_code == 201
     assert upload(client, "representative_id", PNG).status_code == 201

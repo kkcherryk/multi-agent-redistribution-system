@@ -121,3 +121,39 @@ def test_simulation_tab_includes_learned_strategy_once_trained(core_app, world, 
     assert "learned" not in world["host"].post("/api/simulation/run", json=small).json()["summary"]
     write_policy(core_app, tmp_path, HAND_SET_WEIGHTS)
     assert "learned" in world["host"].post("/api/simulation/run", json=small).json()["summary"]
+
+
+# ---- reward rules for breakdowns, backup rescues and wasted food
+def test_new_reward_rules():
+    from simulation.learning import BACKUP_BONUS, BREAKDOWN_PENALTY, offer_reward
+    base = {"quantity": 30, "km": 5.0}
+    assert offer_reward({**base, "outcome": "saved"}) == 3.0 - 1.0
+    assert offer_reward({**base, "outcome": "saved", "backup_rescue": True}) == 2.0 + BACKUP_BONUS
+    assert offer_reward({**base, "outcome": "breakdown"}) == -BREAKDOWN_PENALTY
+    assert offer_reward({**base, "outcome": "declined"}) is None
+    wasted = offer_reward({**base, "outcome": "declined", "wasted": True})
+    assert wasted < offer_reward({**base, "outcome": "late"}) < 0  # wasted food is the worst outcome
+
+
+def test_breakdowns_are_simulated_and_off_by_default():
+    from dataclasses import replace
+
+    from simulation.engine import Simulation
+    from simulation.evaluate import metrics
+    from simulation.scenario import ScenarioConfig, generate
+    from simulation.strategies import AgentsStrategy
+
+    cfg = ScenarioConfig(seed=7, days=2)
+    off = Simulation(generate(cfg), AgentsStrategy()).run()
+    assert not any(o["outcome"] == "breakdown" for o in off.offers.values())
+    on = Simulation(generate(replace(cfg, breakdown_prob=0.3)), AgentsStrategy()).run()
+    assert sum(p.breakdowns for p in on.posts.values()) > 0
+    assert metrics(on)["food_saved_pct"] <= metrics(off)["food_saved_pct"]
+    assert any(o.get("backup_rescue") for o in on.offers.values() if o["outcome"] == "saved")
+
+
+def test_training_runs_with_breakdowns():
+    from simulation.learning import train
+    from simulation.scenario import ScenarioConfig
+    r = train(episodes=3, config=ScenarioConfig(days=1, runs=1, breakdown_prob=0.2))
+    assert len(r["weights"]) == 7 and len(r["curve"]) == 3

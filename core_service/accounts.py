@@ -19,6 +19,19 @@ class EmailTaken(Exception):
     pass
 
 
+class PhoneTaken(Exception):
+    pass
+
+
+def phone_in_use(session: Session, phone: str | None, *, except_id: str | None = None) -> bool:
+    """One phone number belongs to one account (compared by its last 10 digits)."""
+    digits = phone_digits(phone)[-10:]
+    if len(digits) < 10:
+        return False
+    return any(a.id != except_id and phone_digits(a.phone)[-10:] == digits and not _erased(a)
+               for a in session.scalars(select(Account).where(Account.phone.is_not(None))))
+
+
 def record_event(session: Session, type_: str, *, portal: str | None = None, actor_id: str | None = None,
                  subject_id: str | None = None, **payload) -> Event:
     ev = Event(type=type_, portal=portal, actor_id=actor_id, subject_id=subject_id, payload=payload)
@@ -37,6 +50,8 @@ def create_account(session: Session, *, role: str, email: str, password: str, di
     email = email.strip().lower()
     if get_by_email(session, email) is not None:
         raise EmailTaken(email)
+    if phone_in_use(session, phone):
+        raise PhoneTaken(phone)
     if status is None:
         status = AccountStatus.VERIFIED if role == "host" else AccountStatus.APPLICANT
     account = Account(role=role, email=email, password_hash=hash_password(password),

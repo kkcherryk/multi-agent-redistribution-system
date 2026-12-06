@@ -21,9 +21,19 @@ def test_sign_in_with_phone_number_and_password(portals):
     assert portals["ngo"].post("/api/login", json={"email": "9876543210", "password": "secret-pass-1"}).status_code == 401
 
 
-def test_a_number_shared_by_two_accounts_signs_in_neither(portals):
+def test_a_number_shared_by_two_accounts_signs_in_neither(portals, core_app):
     client = _restaurant(portals, email="a@example.org", phone="98765 43210")
-    _restaurant(portals, email="b@example.org", phone="+91 98765 43210")
+    # registering the same number again is refused...
+    r = portals["restaurant"].post("/api/register", json=applicant(email="b@example.org", phone="+91 98765 43210"))
+    assert r.status_code == 409
+    # ...but accounts made before that rule may share one: then the number signs in to neither
+    from sqlalchemy.orm import sessionmaker
+
+    from core_service.models import Account
+    with sessionmaker(core_app.state.engine)() as db:
+        db.add(Account(role="restaurant", email="old@example.org", password_hash="x", display_name="Old",
+                       phone="+91 98765 43210", status="verified"))
+        db.commit()
     assert client.post("/api/login", json={"email": "9876543210", "password": "secret-pass-1"}).status_code == 401
     assert client.post("/api/login", json={"email": "a@example.org", "password": "secret-pass-1"}).status_code == 200
 

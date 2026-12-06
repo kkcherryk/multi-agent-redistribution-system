@@ -3,10 +3,12 @@
 Policy:  cost(agent) = weights . features(agent, food); the cheapest agent is offered the food first.
 Training: the policy samples who to offer food to (softmax over -cost / temperature), the simulator plays the day
 out, and every offer is scored:
-    saved          +portions/10 - KM_COST x km travelled
+    saved          +portions/10 - KM_COST x km travelled (+BACKUP_BONUS when an off-duty backup collector rescued it)
     given back     -GIVEBACK_PENALTY
+    breakdown      -BREAKDOWN_PENALTY (the vehicle broke down on the way: delay, food offered again)
     arrived late   -portions/10 (the food expired on the way)
-    declined       ignored (in this model whether someone says yes does not depend on who is asked)
+    wasted         -WASTE_FACTOR x portions/10 on the last offer of food that was never collected
+    declined       otherwise ignored (in this model whether someone says yes does not depend on who is asked)
 Weights move in the direction that made better-than-average offers more likely. Training starts from the hand-set
 Phase 7 weights, uses practice cities only (seeds from TRAIN_SEED_BASE), and the result is tested on different,
 unseen cities with the Phase 8 report.
@@ -35,6 +37,9 @@ POLICY_FILE = DATA_DIR / "learned_policy.json"
 TRAIN_SEED_BASE = 10_000      # practice cities; the evaluation report uses small seeds (1, 2, 3, ...)
 KM_COST = 0.2
 GIVEBACK_PENALTY = 3.0
+BREAKDOWN_PENALTY = 2.0
+BACKUP_BONUS = 1.0
+WASTE_FACTOR = 2.0   # wasted food costs more than food that arrived late
 TEMPERATURE = 3.0             # exploration: higher = more random choices while practising
 
 
@@ -85,10 +90,14 @@ class PracticeStrategy(LearnedStrategy):
 
 def offer_reward(offer: dict) -> float | None:
     o = offer["outcome"]
+    if offer.get("wasted"):  # the food behind this last offer was never collected
+        return -WASTE_FACTOR * offer["quantity"] / 10.0
     if o == "saved":
-        return offer["quantity"] / 10.0 - KM_COST * offer["km"]
+        return offer["quantity"] / 10.0 - KM_COST * offer["km"] + (BACKUP_BONUS if offer.get("backup_rescue") else 0.0)
     if o == "giveback":
         return -GIVEBACK_PENALTY
+    if o == "breakdown":
+        return -BREAKDOWN_PENALTY
     if o == "late":
         return -offer["quantity"] / 10.0
     return None  # declined / pending: no learning signal
@@ -105,6 +114,13 @@ def train(*, episodes: int = 300, config: ScenarioConfig | None = None, learning
         cfg = replace(base, seed=TRAIN_SEED_BASE + seed * 100_000 + ep, runs=1)
         strategy = PracticeStrategy(weights, rng)
         sim = Simulation(generate(cfg), strategy).run()
+        last = {}
+        for (pid, attempt), offer in sim.offers.items():
+            if attempt > last.get(pid, (0, None))[0]:
+                last[pid] = (attempt, offer)
+        for pid, (_, offer) in last.items():
+            if sim.posts[pid].status == "wasted" and offer["outcome"] != "late":
+                offer["wasted"] = True
         samples = []
         for key, (feats, probs, chosen) in strategy.decisions.items():
             r = offer_reward(sim.offers.get(key, {"outcome": "pending"}))
@@ -157,7 +173,9 @@ def train_and_save(*, episodes: int = 300, eval_config: ScenarioConfig | None = 
         "version": 1, "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "features": NAMES, "weights": trained["weights"], "hand_set_weights": HAND_SET_WEIGHTS,
         "episodes": episodes, "training_curve": trained["curve"],
-        "reward": {"saved": "portions/10 - 0.2 x km", "given_back": -GIVEBACK_PENALTY, "late": "-portions/10"},
+        "reward": {"saved": "portions/10 - 0.2 x km (+1 if an off-duty backup collector rescued it)",
+                   "given_back": -GIVEBACK_PENALTY, "breakdown": -BREAKDOWN_PENALTY, "late": "-portions/10",
+                   "wasted": "-2 x portions/10 on the last offer"},
         "explanation": explain(trained["weights"]),
         "test": {"config": report["config"], "agents": agents, "learned": learned, **verdict(agents, learned)},
     }

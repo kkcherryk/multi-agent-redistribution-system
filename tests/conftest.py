@@ -48,5 +48,8 @@ def svc(portal):
     return {"X-Service-Key": SERVICE_KEYS[portal]}
 
 
-def applicant(email="cook@example.org", name="Green Bowl", password="secret-pass-1", phone="+91 98765 43210"):
+def applicant(email="cook@example.org", name="Green Bowl", password="secret-pass-1", phone=None):
+    """Each test email gets its own phone number, because one number may belong to only one account."""
+    if phone is None:
+        phone = "+91 98765 43210" if email == "cook@example.org" else "+91 9" + str(int.from_bytes(email.encode(), "big") % 10**9).zfill(9)
     return {"email": email, "password": password, "display_name": name, "phone": phone}

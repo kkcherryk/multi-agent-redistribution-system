@@ -136,6 +136,8 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
                                               display_name=body.display_name, phone=body.phone, portal=portal)
         except accounts.EmailTaken:
             raise HTTPException(status_code=409, detail="an account with this email already exists")
+        except accounts.PhoneTaken:
+            raise HTTPException(status_code=409, detail="an account with this phone number already exists")
         db.commit()
         return account_out(account)
 

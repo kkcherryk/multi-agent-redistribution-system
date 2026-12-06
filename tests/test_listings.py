@@ -54,7 +54,7 @@ def world(portals):
     def make_ngo(email, location=None, available=True, verified=True):
         c = new_client(portals, "ngo")
         c.post("/api/register", json=applicant(email=email, name="NGO " + email))
-        c.put("/api/profile", json={**NGO_PROFILE, "ngo_name": "NGO " + email, **(location or {})})
+        c.put("/api/profile", json={**NGO_PROFILE, "ngo_name": "NGO " + email, "ngo_registration_id": "REG-" + email, **(location or {})})
         c.post("/api/documents", data={"kind": "representative_photo"}, files={"file": ("p.jpg", JPEG, "image/jpeg")})
         c.post("/api/documents", data={"kind": "ngo_registration"}, files={"file": ("r.pdf", PDF, "application/pdf")})
         c.post("/api/documents", data={"kind": "representative_id"}, files={"file": ("i.png", PNG, "image/png")})
