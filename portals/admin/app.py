@@ -22,6 +22,10 @@ class EraseIn(BaseModel):
     confirm: str = Field(max_length=20)
 
 
+class AskIn(BaseModel):
+    question: str = Field(min_length=3, max_length=300)
+
+
 class ReviewIn(BaseModel):
     decision: str = Field(max_length=20)
     note: str | None = Field(default=None, max_length=2000)
@@ -103,6 +107,11 @@ def create_admin_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     @app.post("/api/simulation/run")
     def run_simulation(body: dict, _: dict = Depends(host)):
         return core.run_simulation(body)
+
+    # ---- "Ask the system": answers from our own records and rules (host only)
+    @app.post("/api/assistant/ask")
+    def ask(body: AskIn, _: dict = Depends(host)):
+        return core.ask_assistant(body.question)
 
     # ---- Phase 7: trust scores (decision support for the host only)
     @app.get("/api/trust")

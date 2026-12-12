@@ -21,16 +21,24 @@ def fill(path: str) -> str:
     return re.sub(r"\{[^}]+\}", "x" * 32, path)
 
 
+def all_routes(app):
+    """(method, path) of every route, including those added through routers. Newer FastAPI versions keep included
+    routers nested in app.routes, so the published route list (OpenAPI) is used as well as the top-level routes."""
+    found = {(m, r.path) for r in app.routes if isinstance(r, APIRoute) for m in r.methods - {"HEAD", "OPTIONS"}}
+    for path, ops in app.openapi()["paths"].items():
+        found |= {(m.upper(), path) for m in ops if m.upper() not in ("HEAD", "OPTIONS")}
+    return sorted(found)
+
+
 def test_every_core_route_needs_a_service_key(core_app):
     client = TestClient(core_app)
     checked = 0
-    for route in core_app.routes:
-        if not isinstance(route, APIRoute) or route.path in PUBLIC_CORE:
+    for method, path in all_routes(core_app):
+        if path in PUBLIC_CORE:
             continue
-        for method in route.methods - {"HEAD", "OPTIONS"}:
-            r = client.request(method, fill(route.path), json={})
-            assert r.status_code == 401, f"{method} {route.path} answered {r.status_code} without a service key"
-            checked += 1
+        r = client.request(method, fill(path), json={})
+        assert r.status_code == 401, f"{method} {path} answered {r.status_code} without a service key"
+        checked += 1
     assert checked > 60
 
 
@@ -39,14 +47,13 @@ def test_every_portal_api_needs_sign_in(portals, portal):
     app = portals[portal].app
     client = TestClient(app)
     checked = 0
-    for route in app.routes:
-        if not isinstance(route, APIRoute) or route.path in PUBLIC_PORTAL:
+    for method, path in all_routes(app):
+        if path in PUBLIC_PORTAL:
             continue
-        for method in route.methods - {"HEAD", "OPTIONS"}:
-            r = client.request(method, fill(route.path), json={})
-            # 422 = the request body was refused before the sign-in check ran; nothing was read or changed.
-            assert r.status_code in (401, 422), f"{portal}: {method} {route.path} answered {r.status_code}"
-            checked += 1
+        r = client.request(method, fill(path), json={})
+        # 422 = the request body was refused before the sign-in check ran; nothing was read or changed.
+        assert r.status_code in (401, 422), f"{portal}: {method} {path} answered {r.status_code}"
+        checked += 1
     assert checked > 5
 
 

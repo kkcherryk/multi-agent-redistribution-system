@@ -68,6 +68,7 @@
     <div class="panel"><h2 id="welcome"></h2><dl id="profile"></dl></div>
     <div class="section-tabs" id="admin-tabs">
       <button type="button" data-tab="overview" class="active">Overview</button>
+      <button type="button" data-tab="ask">Ask the system</button>
       <button type="button" data-tab="map">Live map</button>
       <button type="button" data-tab="queue">Review queue <span id="queue-count"></span></button>
       <button type="button" data-tab="listings">Food listings</button>
@@ -90,6 +91,14 @@
         <span><i style="background:#cf222e"></i>Agent unavailable</span><span><i style="background:transparent;border:2px dashed #888"></i>Last known / NGO base</span>
       </div></div>
     <div id="tab-overview" class="overview"></div>
+    <div id="tab-ask" class="panel hidden"><h2>Ask the system</h2>
+      <p class="note">Answers come only from this system's records and rules, with their source. It can't change anything.</p>
+      <form id="ask-form"><label for="ask-q">Your question</label>
+        <div class="row"><input id="ask-q" maxlength="300" autocomplete="off" placeholder="Why was the biryani escalated?" style="flex:1;min-width:200px">
+          <button type="submit" id="ask-send" class="primary" style="width:auto;margin-top:0">Ask</button></div></form>
+      <div id="ask-msg" class="msg" role="alert"></div>
+      <div id="ask-chips" class="row" style="margin:12px 0"></div>
+      <div id="ask-answers" aria-live="polite"></div></div>
     <div id="tab-queue" class="panel hidden"><h2>Applications waiting for review</h2>
       <div class="row" style="margin-bottom:12px"><label for="queue-status" style="margin:0">Show</label>
         <select id="queue-status" style="width:auto"><option value="under_review">Under review</option>
@@ -135,6 +144,7 @@ window.PORTAL = { title: 'Host Admin Portal' };
 <script src="/static/portal/map.js"></script>
 <script src="/static/portal/agents.js"></script>
 <script src="/static/portal/trust.js"></script>
+<script src="/static/portal/ask.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="/static/portal/simulation.js"></script>
 <script src="/static/portal/learned.js"></script>

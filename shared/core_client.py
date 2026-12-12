@@ -190,6 +190,9 @@ class CoreClient:
     def trust_overview(self) -> dict:
         return self._request("GET", "/internal/trust")
 
+    def ask_assistant(self, question: str) -> dict:
+        return self._request("POST", "/internal/assistant/ask", json={"question": question})
+
     def add_trust_note(self, account_id: str, note: str, author_id: str) -> dict:
         return self._request("POST", f"/internal/trust/{account_id}/notes", json={"note": note, "author_id": author_id})
 

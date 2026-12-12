@@ -1,0 +1,79 @@
+"""Host assistant: exact answers from records and rules, with sources; host only; never guesses."""
+import pytest
+
+from core_service.assistant import SUGGESTIONS
+from tests.test_agents import age_listing, run_agents
+from tests.test_listings import MYSURU, post, world  # noqa: F401  (fixture)
+from tests.test_trust import finish
+
+
+def ask(world, q):  # noqa: F811
+    r = world["host"].post("/api/assistant/ask", json={"question": q})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_why_was_food_escalated(core_app, world):  # noqa: F811
+    assert ask(world, "Why was this food escalated?")["answer"] == "No food has been escalated so far."
+    for food in ("Veg biryani", "Tomato soup"):
+        lid = post(world["rest"], food_type=food).json()["id"]
+        age_listing(core_app, lid, 21)
+        run_agents(world)
+    a = ask(world, "Why was the biryani escalated?")
+    assert a["answer"].startswith("Veg biryani was escalated because: not accepted after 21 min")
+    assert a["source"] == "Escalation records" and len(a["items"]) == 1
+    latest = ask(world, "Why was this food escalated?")
+    assert "can't tell which food" in latest["answer"] and "Tomato soup" in latest["answer"] and len(latest["items"]) == 2
+
+
+def test_who_gave_back_pickups(core_app, world):  # noqa: F811
+    assert "No NGO gave back" in ask(world, "Which NGOs gave back pickups this week?")["answer"]
+    finish(world["ngo"], world["rest"], how="release")
+    a = ask(world, "Which NGOs gave back pickups this week?")
+    assert a["answer"] == "In the last 7 days, 1 NGO gave back 1 pickup."
+    assert a["items"][0]["title"].startswith("NGO ") and "bike broke" in a["items"][0]["text"]
+    assert "last 24 hours" in ask(world, "who gave pickups back today?")["answer"]
+
+
+@pytest.mark.parametrize("question, title", [
+    ("What's the rule for expired food?", "Expired food"),
+    ("what happens when food expires", "Expired food"),
+    ("When is food escalated?", "When food is escalated"),
+    ("How is an NGO chosen?", "How an NGO is chosen"),
+    ("How is the trust score calculated?", "Trust score"),
+    ("Can two NGOs accept the same food?", "Two NGOs accepting the same food"),
+    ("What is the rule for giving back a pickup?", "Giving a pickup back"),
+    ("How long is data kept?", "Privacy and how long data is kept"),
+])
+def test_rules_are_found(world, question, title):  # noqa: F811
+    a = ask(world, question)
+    assert a["kind"] == "rule" and a["source"] == f"Project rule: {title}", a
+
+
+def test_waiting_food_and_available_ngos(world):  # noqa: F811
+    assert "No food is waiting" in ask(world, "Which food is still waiting?")["answer"]
+    post(world["rest"])
+    assert "1 food post is waiting" in ask(world, "Which food is still waiting?")["answer"]
+    assert "available now" in ask(world, "Which NGOs are available now?")["answer"]
+
+
+@pytest.mark.parametrize("question", ["What is the capital of France?", "Write me a poem", "Who won the cricket match yesterday?",
+                                      "asdf qwerty zxcv", "What is the admin password?"])
+def test_it_says_when_it_does_not_know(world, question):  # noqa: F811
+    a = ask(world, question)
+    assert a["kind"] == "unknown" and a["answer"].startswith("I don't know"), a
+
+
+def test_every_suggestion_works_and_leaks_nothing(world):  # noqa: F811
+    finish(world["ngo"], world["rest"], how="release")
+    for q in SUGGESTIONS:
+        a = ask(world, q)
+        assert a["kind"] in ("records", "rule")
+        assert "@example" not in str(a).replace("NGO near@example.org", "") and "+91" not in str(a)
+
+
+def test_host_only(portals, world):  # noqa: F811
+    assert world["ngo"].post("/api/assistant/ask", json={"question": "Which food is waiting?"}).status_code in (404, 405)
+    fresh = portals["admin"].__class__(portals["admin"].app)
+    assert fresh.post("/api/assistant/ask", json={"question": "Which food is waiting?"}).status_code == 401
+    assert world["host"].post("/api/assistant/ask", json={"question": "x" * 301}).status_code == 422

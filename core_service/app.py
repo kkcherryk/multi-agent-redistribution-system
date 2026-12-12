@@ -352,6 +352,10 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     # ------------------------------------------------------------------ Phase 7: trust assessment
     app.include_router(trust.build_router(get_db=get_db, require_admin=require_admin))
 
+    # ------------------------------------------------------------------ host assistant ("Ask the system")
+    from . import assistant
+    app.include_router(assistant.build_router(get_db=get_db, require_admin=require_admin))
+
     # ------------------------------------------------------------------ Phase 10: notifications & privacy
     from . import notifications, privacy
     app.include_router(notifications.build_router(get_db=get_db, caller_portal=caller_portal))
