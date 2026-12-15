@@ -150,7 +150,13 @@ def cancel_listing(db: Session, restaurant: Account, listing: FoodListing, *, po
     expire_due(db)
     if listing.status != ListingStatus.ACTIVE:
         raise RuleError(f"only active listings can be cancelled (this one is '{listing.status}')")
-    listing.status = ListingStatus.CANCELLED
+    cancelled = db.execute(
+        update(FoodListing)
+        .where(FoodListing.id == listing.id, FoodListing.status == ListingStatus.ACTIVE)
+        .values(status=ListingStatus.CANCELLED, updated_at=utcnow())
+    ).rowcount
+    if cancelled != 1:
+        raise RuleError("only active listings can be cancelled")
     record_event(db, "listing.cancelled", portal=portal, actor_id=restaurant.id, subject_id=listing.id)
 
 
