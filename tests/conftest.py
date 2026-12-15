@@ -62,8 +62,16 @@ def core(core_app):
     return TestClient(core_app)
 
 
+class InProcessCoreClient(TestClient):
+    def request(self, method, url, **kwargs):
+        # In-process ASGI calls have no network timeout.
+        kwargs.pop("timeout", None)
+        return super().request(method, url, **kwargs)
+
+
 def _core_client_for(core_app, portal):
-    return CoreClient("http://core", SERVICE_KEYS[portal], http=TestClient(core_app, base_url="http://core"))
+    client = InProcessCoreClient(core_app, base_url="http://core")
+    return CoreClient("http://core", SERVICE_KEYS[portal], http=client)
 
 
 @pytest.fixture
