@@ -2,10 +2,11 @@
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from core_service import fulfilment
-from core_service.models import Account, FoodListing, StorageItem
+from core_service.models import Account, Assignment, FoodListing, StorageItem
 from core_service.onboarding import RuleError
 from tests.conftest import svc
 from tests.test_listings import now, post, world  # noqa: F401  (world is a fixture)
@@ -56,6 +57,34 @@ def test_full_flow_to_delivery(world, accepted):
     assert world["host"].get("/api/listings").json()[0]["status"] == "delivered"
     nxt = post(rest, food_type="Idli").json()["id"]
     assert ngo.post(f"/api/listings/{nxt}/accept").status_code == 200
+
+
+@pytest.mark.parametrize("action", ["store", "dispose", "deliver"])
+def test_stale_pickup_cannot_overwrite_delivery(core_app, world, accepted, action):
+    ngo = world["ngo"]
+    assert collect(ngo, accepted).status_code == 200
+    recipient_id = recipient(ngo)
+    with sessionmaker(core_app.state.engine)() as db:
+        # Keep the original assignment in this session while another request delivers it.
+        assignment = db.scalar(select(Assignment).where(Assignment.listing_id == accepted))
+        agent = db.get(Account, assignment.agent_id)
+        delivery = act(ngo, accepted, "deliver", recipient_id=recipient_id, received_by="Sister Mary")
+        assert delivery.status_code == 200
+        assert assignment.status == "collected"
+        with pytest.raises(RuleError) as conflict:
+            if action == "store":
+                fulfilment.store(db, agent, accepted, location=None, notes=None)
+            elif action == "dispose":
+                fulfilment.dispose_pickup(db, agent, accepted, "Spoiled")
+            else:
+                fulfilment.deliver(db, agent, accepted, recipient_id=recipient_id,
+                                   received_by="Sister Mary", notes=None)
+        assert conflict.value.status == 409
+
+    listing = world["rest"].get("/api/listings").json()[0]
+    assert listing["status"] == "delivered"
+    assert [entry["kind"] for entry in listing["handovers"]] == ["delivered"]
+    assert ngo.get("/api/storage").json() == []
 
 
 def test_food_not_collected_until_inspection(world, accepted):
