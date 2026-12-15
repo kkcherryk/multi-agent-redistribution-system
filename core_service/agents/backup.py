@@ -26,7 +26,7 @@ from .runtime import Agent
 NO_ACCEPT_MINUTES = 20
 NO_AGENT_MINUTES = 5
 EXPIRY_RISK_MINUTES = 60
-EXTENDED_RADIUS_KM = 10.0
+EXTENDED_RADIUS_KM = listings.EXTENDED_RADIUS_KM  # NGOs this far away may also see and accept escalated food
 WIDEN_WAIT_MINUTES = 10        # how long the widened alert gets before backup is requested
 BACKUP_RESPONSE_MINUTES = 10   # how long a backup volunteer has to answer
 

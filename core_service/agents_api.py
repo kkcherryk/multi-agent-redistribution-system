@@ -137,6 +137,36 @@ def build_router(*, get_db, caller_portal, require_admin, runtime: AgentRuntime,
         runtime.tick(db)
         return {"agents": runtime.status()}
 
+    # -------------------------------------------------------------- host: AI Coordinator (LangGraph + Groq)
+    from . import ai_coordinator
+    from .models import AiSuggestion
+
+    @r.get("/ai-coordinator")
+    def ai_overview(_: str = Depends(require_admin), db: Session = Depends(get_db)):
+        return ai_coordinator.overview(db)
+
+    @r.post("/ai-coordinator/run")
+    def ai_run(_: str = Depends(require_admin), db: Session = Depends(get_db)):
+        try:
+            return ai_coordinator.run(db, bus=runtime.bus)
+        except ai_coordinator.Busy as exc:
+            raise HTTPException(status_code=429, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+
+    @r.post("/ai-coordinator/suggestions/{suggestion_id}/{decision}")
+    def ai_decide(suggestion_id: str, decision: str, host_id: str | None = Query(default=None, max_length=32),
+                  _: str = Depends(require_admin), db: Session = Depends(get_db)):
+        if decision not in ("approve", "dismiss"):
+            raise HTTPException(status_code=404, detail="unknown decision")
+        s = db.get(AiSuggestion, suggestion_id)
+        if s is None:
+            raise HTTPException(status_code=404, detail="suggestion not found")
+        try:
+            return ai_coordinator.decide(db, s, decision == "approve", host_id, backup_agent=backup)
+        except ValueError as exc:
+            raise RuleError(str(exc))
+
     @r.post("/listings/{listing_id}/escalate")
     def escalate(listing_id: str, _: str = Depends(require_admin), db: Session = Depends(get_db)):
         listing = db.get(FoodListing, listing_id)

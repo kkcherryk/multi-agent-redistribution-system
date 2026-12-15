@@ -108,6 +108,19 @@ def create_admin_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     def run_simulation(body: dict, _: dict = Depends(host)):
         return core.run_simulation(body)
 
+    # ---- AI Coordinator (LangGraph + Groq): suggestions the host approves or dismisses
+    @app.get("/api/ai-coordinator")
+    def ai_overview(_: dict = Depends(host)):
+        return core.ai_coordinator()
+
+    @app.post("/api/ai-coordinator/run")
+    def ai_run(_: dict = Depends(host)):
+        return core.run_ai_coordinator()
+
+    @app.post("/api/ai-coordinator/suggestions/{suggestion_id}/{decision}")
+    def ai_decide(suggestion_id: str, decision: str, me: dict = Depends(host)):
+        return core.decide_ai_suggestion(suggestion_id, decision, me["id"])
+
     # ---- "Ask the system": answers from our own records and rules (host only)
     @app.post("/api/assistant/ask")
     def ask(body: AskIn, _: dict = Depends(host)):

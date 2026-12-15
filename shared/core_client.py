@@ -190,6 +190,16 @@ class CoreClient:
     def trust_overview(self) -> dict:
         return self._request("GET", "/internal/trust")
 
+    def ai_coordinator(self) -> dict:
+        return self._request("GET", "/internal/ai-coordinator")
+
+    def run_ai_coordinator(self) -> dict:  # the model takes a few seconds
+        return self._request("POST", "/internal/ai-coordinator/run", timeout=90)
+
+    def decide_ai_suggestion(self, suggestion_id: str, decision: str, host_id: str) -> dict:
+        return self._request("POST", f"/internal/ai-coordinator/suggestions/{suggestion_id}/{decision}",
+                             params={"host_id": host_id})
+
     def ask_assistant(self, question: str) -> dict:
         return self._request("POST", "/internal/assistant/ask", json={"question": question})
 

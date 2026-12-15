@@ -463,6 +463,25 @@ class AppSetting(Base):
 
 # ---------------------------------------------------------------- Phase 10: notifications
 
+class AiSuggestion(Base):
+    """A suggestion from the AI Coordinator (LangGraph + Groq). It waits for the host: pending -> approved | dismissed
+    | outdated. The steps the model took are kept so the host can see how it decided."""
+
+    __tablename__ = "ai_suggestions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    listing_id: Mapped[str] = mapped_column(ForeignKey("food_listings.id", ondelete="CASCADE"), index=True)
+    action: Mapped[str] = mapped_column(String(20))   # alert_ngo / request_backup / escalate / wait
+    ngo_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    reason: Mapped[str] = mapped_column(String(500))
+    steps: Mapped[list] = mapped_column(JSON, default=list)
+    model: Mapped[str] = mapped_column(String(60))
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
 class Notification(Base):
     """An in-app message for one account (shown under the bell in that account's portal)."""
 

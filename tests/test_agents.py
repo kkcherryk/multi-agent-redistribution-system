@@ -256,3 +256,15 @@ def test_agent_status_and_message_log(world):
     assert {a["name"] for a in data["agents"]} == {"logistics", "backup", "ngo-agents", "housekeeping"}
     rounds = [m for m in data["messages"] if m["topic"] == "negotiation_round"]
     assert rounds and rounds[0]["sender"] == "logistics" and rounds[0]["payload"]["bids"][0]["eta"] > 0
+
+
+def test_widened_alert_lets_the_farther_ngo_see_and_accept(core_app, world):
+    """An NGO 5-10 km away that the Backup agent alerted must be able to see and accept the food."""
+    mid = world["make_ngo"]("mid2@example.org", location=MID)
+    lid = post(world["rest"]).json()["id"]
+    assert mid.post(f"/api/listings/{lid}/accept").status_code == 403    # not escalated yet: outside 5 km
+    age_listing(core_app, lid, 25)
+    run_agents(world)
+    assert escalation(world, lid)["stage"] == "widened"
+    assert [x["id"] for x in mid.get("/api/feed").json()["listings"]] == [lid]
+    assert mid.post(f"/api/listings/{lid}/accept").status_code == 200

@@ -80,6 +80,17 @@ def eligible_agents(db: Session, listing: FoodListing, radius_km: float) -> list
     return sorted(out, key=lambda r: r[2])
 
 
+ESCALATED_STAGES = ("widened", "backup_requested", "needs_host")
+EXTENDED_RADIUS_KM = 10.0  # the Backup agent's wider alert (agents/backup.py uses the same value)
+
+
+def pickup_radius(db: Session, listing: FoodListing, radius_km: float) -> float:
+    """While the Backup agent has widened the alert for this food, NGOs up to the wider radius may see and accept it."""
+    from .models import ListingEscalation
+    esc = db.get(ListingEscalation, listing.id)
+    return max(radius_km, EXTENDED_RADIUS_KM) if esc is not None and esc.stage in ESCALATED_STAGES else radius_km
+
+
 def active_assignment_count(db: Session, agent_id: str) -> int:
     return len(list(db.scalars(select(Assignment.id).join(FoodListing, FoodListing.id == Assignment.listing_id)
                                .where(Assignment.agent_id == agent_id,
@@ -185,7 +196,7 @@ def feed_for_agent(db: Session, agent: Account, radius_km: float) -> list[dict]:
     out = []
     for listing in db.scalars(select(FoodListing).where(FoodListing.status == ListingStatus.ACTIVE)):
         d = haversine_km(profile.latitude, profile.longitude, listing.latitude, listing.longitude)
-        if d > radius_km:
+        if d > pickup_radius(db, listing, radius_km):
             continue
         note = notes.get(listing.id)
         rec = recs.get(listing.id)
@@ -212,7 +223,7 @@ def accept_listing(db: Session, agent: Account, listing_id: str, radius_km: floa
     if listing.status != ListingStatus.ACTIVE:
         raise RuleError("this food has already been taken or is no longer available")
     dist = haversine_km(profile.latitude, profile.longitude, listing.latitude, listing.longitude)
-    if dist > radius_km:
+    if dist > pickup_radius(db, listing, radius_km):
         raise RuleError("this listing is outside your pickup area", 403)
     if active_assignment_count(db, agent.id) >= MAX_ACTIVE_ASSIGNMENTS_PER_AGENT:
         raise RuleError("finish your current pickup before accepting another one")
@@ -291,5 +302,5 @@ def can_view_photo(db: Session, listing: FoodListing, portal: str, viewer_id: st
         profile = db.get(NgoProfile, viewer_id)
         return (listing.status == ListingStatus.ACTIVE and agent is not None and agent.role == "ngo"
                 and agent.status == AccountStatus.VERIFIED and profile is not None
-                and haversine_km(profile.latitude, profile.longitude, listing.latitude, listing.longitude) <= radius_km)
+                and haversine_km(profile.latitude, profile.longitude, listing.latitude, listing.longitude) <= pickup_radius(db, listing, radius_km))
     return False
