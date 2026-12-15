@@ -4,7 +4,9 @@ from datetime import timedelta
 import pytest
 from sqlalchemy.orm import sessionmaker
 
-from core_service.models import FoodListing, StorageItem
+from core_service import fulfilment
+from core_service.models import Account, FoodListing, StorageItem
+from core_service.onboarding import RuleError
 from tests.conftest import svc
 from tests.test_listings import now, post, world  # noqa: F401  (world is a fixture)
 
@@ -170,6 +172,35 @@ def test_store_then_distribute_in_parts(world, accepted):
     assert kinds == ["stored", "distributed", "distributed"]
     # Storing frees the agent for the next pickup.
     assert ngo.post(f"/api/listings/{post(world['rest']).json()['id']}/accept").status_code == 200
+
+
+@pytest.mark.parametrize("action", ["distribute", "dispose"])
+def test_stale_stock_update_is_rejected(core_app, world, accepted, action):
+    ngo = world["ngo"]
+    collect(ngo, accepted)
+    act(ngo, accepted, "store")
+    item_id = ngo.get("/api/storage").json()[0]["id"]
+    recipient_id = recipient(ngo)
+
+    # Keep the original balance cached while another request distributes 25 portions.
+    with sessionmaker(core_app.state.engine)() as db:
+        item = db.get(StorageItem, item_id)
+        agent = db.get(Account, item.ngo_id)
+        response = ngo.post(f"/api/storage/{item_id}/distribute",
+                            json={"recipient_id": recipient_id, "quantity": 25, "received_by": "Sister Mary"})
+        assert response.status_code == 200
+        assert item.remaining_quantity == 40
+        with pytest.raises(RuleError) as conflict:
+            if action == "distribute":
+                fulfilment.distribute(db, agent, item_id, recipient_id=recipient_id, quantity=25,
+                                      received_by="Sister Mary", notes=None)
+            else:
+                fulfilment.dispose_stock(db, agent, item_id, "Spoiled")
+        assert conflict.value.status == 409
+
+    assert ngo.get("/api/storage").json()[0]["remaining_quantity"] == 15
+    handovers = world["rest"].get("/api/listings").json()[0]["handovers"]
+    assert [entry["kind"] for entry in handovers] == ["stored", "distributed"]
 
 
 def test_expired_stock_must_be_disposed(core_app, world, accepted):
