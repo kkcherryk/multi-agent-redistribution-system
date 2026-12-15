@@ -7,7 +7,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from core_service.models import Assignment, FoodListing
+from core_service.listings import cancel_listing
+from core_service.models import Account, Assignment, FoodListing, ListingStatus
+from core_service.onboarding import RuleError
 from tests.conftest import HOST_EMAIL, HOST_PASSWORD, applicant, svc
 from tests.test_onboarding import JPEG, NGO_PROFILE, PDF, PNG, RESTAURANT_PROFILE, complete_ngo, complete_restaurant
 
@@ -196,6 +198,25 @@ def test_cancel_rules(world, portals):
     assigned = post(world["rest"]).json()["id"]
     world["ngo"].post(f"/api/listings/{assigned}/accept")
     assert world["rest"].post(f"/api/listings/{assigned}/cancel").status_code == 409
+
+
+def test_stale_cancellation_preserves_accepted_pickup(core_app, world):
+    listing_id = post(world["rest"]).json()["id"]
+    with sessionmaker(core_app.state.engine)() as db:
+        listing = db.get(FoodListing, listing_id)
+        restaurant = db.get(Account, listing.restaurant_id)
+
+        # The NGO accepts after the cancellation request has read the listing.
+        assert world["ngo"].post(f"/api/listings/{listing_id}/accept").status_code == 200
+        assert listing.status == ListingStatus.ACTIVE
+        with pytest.raises(RuleError) as conflict:
+            cancel_listing(db, restaurant, listing, portal="restaurant")
+        assert conflict.value.status == 409
+        db.refresh(listing)
+        assert listing.status == ListingStatus.ASSIGNED
+
+    events = world["host"].get("/api/events").json()
+    assert "listing.cancelled" not in [event["type"] for event in events]
 
 
 def test_expired_listing_drops_out_and_cannot_be_accepted(core_app, world):

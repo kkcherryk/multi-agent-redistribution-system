@@ -108,6 +108,17 @@ def _recipient(db: Session, agent: Account, recipient_id: str) -> Recipient:
     return r
 
 
+def _finish_pickup(db: Session, assignment: Assignment, status: str) -> None:
+    # Only one request can move a collected pickup to its final state.
+    updated = db.execute(
+        update(Assignment)
+        .where(Assignment.id == assignment.id, Assignment.status == AssignmentStatus.COLLECTED)
+        .values(status=status)
+    ).rowcount
+    if updated != 1:
+        raise RuleError("This pickup has already changed. Refresh to see its current status.", 409)
+
+
 def deliver(db: Session, agent: Account, listing_id: str, *, recipient_id: str, received_by: str,
             notes: str | None) -> Handover:
     listing, a = _assignment_for(db, agent, listing_id)
@@ -118,10 +129,11 @@ def deliver(db: Session, agent: Account, listing_id: str, *, recipient_id: str, 
     if len(received_by) < 2:
         raise RuleError("enter the name of the person who received the food", 422)
     qty = _collected_qty(db, listing.id)
+    _finish_pickup(db, a, AssignmentStatus.DELIVERED)
     h = Handover(listing_id=listing.id, agent_id=agent.id, kind="delivered", quantity=qty, recipient_id=recipient.id,
                  received_by=received_by[:120], notes=(notes or "").strip() or None)
     db.add(h)
-    a.status, listing.status = AssignmentStatus.DELIVERED, ListingStatus.DELIVERED
+    listing.status = ListingStatus.DELIVERED
     record_event(db, "food.delivered", portal="ngo", actor_id=agent.id, subject_id=listing.id,
                  recipient=recipient.name, quantity=qty, unit=listing.unit)
     db.flush()
@@ -134,6 +146,7 @@ def store(db: Session, agent: Account, listing_id: str, *, location: str | None,
     _not_expired(listing, "stored")
     profile = db.get(NgoProfile, agent.id)
     qty = _collected_qty(db, listing.id)
+    _finish_pickup(db, a, AssignmentStatus.STORED)
     item = StorageItem(ngo_id=agent.id, listing_id=listing.id, food_type=listing.food_type, unit=listing.unit,
                        stored_quantity=qty, remaining_quantity=qty, expires_at=listing.expires_at,
                        location=((location or "").strip() or (profile.address if profile else "NGO"))[:300])
@@ -141,7 +154,7 @@ def store(db: Session, agent: Account, listing_id: str, *, location: str | None,
     db.flush()
     db.add(Handover(listing_id=listing.id, agent_id=agent.id, kind="stored", quantity=qty, storage_item_id=item.id,
                     notes=(notes or "").strip() or None))
-    a.status, listing.status = AssignmentStatus.STORED, ListingStatus.STORED
+    listing.status = ListingStatus.STORED
     record_event(db, "food.stored", portal="ngo", actor_id=agent.id, subject_id=listing.id, quantity=qty,
                  location=item.location)
     db.flush()
@@ -154,9 +167,10 @@ def dispose_pickup(db: Session, agent: Account, listing_id: str, reason: str) ->
     reason = (reason or "").strip()
     if not reason:
         raise RuleError("give a reason for disposal", 422)
+    _finish_pickup(db, a, AssignmentStatus.DISPOSED)
     db.add(Handover(listing_id=listing.id, agent_id=agent.id, kind="disposed", quantity=_collected_qty(db, listing.id),
                     notes=reason[:500]))
-    a.status, listing.status = AssignmentStatus.DISPOSED, ListingStatus.DISPOSED
+    listing.status = ListingStatus.DISPOSED
     record_event(db, "food.disposed", portal="ngo", actor_id=agent.id, subject_id=listing.id, reason=reason[:300])
     return listing
 
