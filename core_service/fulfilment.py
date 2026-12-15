@@ -1,7 +1,7 @@
 """Pickup, inspection, delivery and temporary storage (spec Modules 8 and 9)."""
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .accounts import record_event
@@ -172,6 +172,17 @@ def _storage_item(db: Session, agent: Account, item_id: str) -> StorageItem:
     return item
 
 
+def _update_stock(db: Session, item: StorageItem, *, remaining: float, status: str) -> None:
+    updated = db.execute(
+        update(StorageItem)
+        .where(StorageItem.id == item.id, StorageItem.status == "in_stock",
+               StorageItem.remaining_quantity == item.remaining_quantity)
+        .values(remaining_quantity=remaining, status=status)
+    ).rowcount
+    if updated != 1:
+        raise RuleError("stock changed while you were editing it. Refresh and try again", 409)
+
+
 def distribute(db: Session, agent: Account, item_id: str, *, recipient_id: str, quantity: float,
                received_by: str, notes: str | None) -> Handover:
     item = _storage_item(db, agent, item_id)
@@ -183,15 +194,14 @@ def distribute(db: Session, agent: Account, item_id: str, *, recipient_id: str, 
     received_by = (received_by or "").strip()
     if len(received_by) < 2:
         raise RuleError("enter the name of the person who received the food", 422)
-    item.remaining_quantity = round(item.remaining_quantity - quantity, 3)
-    if item.remaining_quantity <= 0:
-        item.remaining_quantity, item.status = 0.0, "distributed"
+    remaining = max(0.0, round(item.remaining_quantity - quantity, 3))
+    _update_stock(db, item, remaining=remaining, status="in_stock" if remaining else "distributed")
     h = Handover(listing_id=item.listing_id, agent_id=agent.id, kind="distributed", quantity=quantity,
                  recipient_id=recipient.id, storage_item_id=item.id, received_by=received_by[:120],
                  notes=(notes or "").strip() or None)
     db.add(h)
     record_event(db, "food.distributed", portal="ngo", actor_id=agent.id, subject_id=item.listing_id,
-                 recipient=recipient.name, quantity=quantity, remaining=item.remaining_quantity)
+                 recipient=recipient.name, quantity=quantity, remaining=remaining)
     db.flush()
     return h
 
@@ -201,11 +211,12 @@ def dispose_stock(db: Session, agent: Account, item_id: str, reason: str) -> Sto
     reason = (reason or "").strip()
     if not reason:
         raise RuleError("give a reason for disposal", 422)
-    db.add(Handover(listing_id=item.listing_id, agent_id=agent.id, kind="disposed", quantity=item.remaining_quantity,
+    quantity = item.remaining_quantity
+    _update_stock(db, item, remaining=0.0, status="disposed")
+    db.add(Handover(listing_id=item.listing_id, agent_id=agent.id, kind="disposed", quantity=quantity,
                     storage_item_id=item.id, notes=reason[:500]))
     record_event(db, "food.disposed", portal="ngo", actor_id=agent.id, subject_id=item.listing_id,
-                 quantity=item.remaining_quantity, reason=reason[:300], from_storage=True)
-    item.remaining_quantity, item.status = 0.0, "disposed"
+                 quantity=quantity, reason=reason[:300], from_storage=True)
     return item
 
 
