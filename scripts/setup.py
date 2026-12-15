@@ -39,8 +39,8 @@ def main(argv=None) -> int:
     print(f"2/4 Data folder ready: {DATA_DIR}")
 
     from core_service.db import make_engine
-    from core_service.models import Base
-    Base.metadata.create_all(make_engine(s.db_url))
+    from core_service.migrations import migrate
+    migrate(make_engine(s.db_url))
     print("3/4 Database ready")
 
     if args.host_email:

@@ -27,7 +27,8 @@ from .agents.logistics import LogisticsAgent
 from .agents.ngo_agents import NgoAgents
 from .agents.runtime import AgentRuntime
 from .db import make_engine
-from .models import Account, AccountStatus, Base, Document, Event, FoodListing, NgoProfile
+from .migrations import migrate
+from .models import Account, AccountStatus, Document, Event, FoodListing, NgoProfile
 from .schemas import (PROFILE_SCHEMAS, AccountOut, AvailabilityIn, CredentialsIn, EventOut, FindIn,
                       PasswordSetIn, RegisterIn, ReviewIn)
 from shared.security import hash_password
@@ -51,8 +52,14 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     """``agents_interval_seconds``: run the backend agents in a background thread at this interval (None = only
     when asked through /internal/agent-system/run, which is what the tests use)."""
     engine = make_engine(db_url)
-    Base.metadata.create_all(engine)
+    migrate(engine)
     SessionLocal = sessionmaker(engine, expire_on_commit=False)
+    from .policies import save_policy
+    from simulation.learning import load_policy
+    legacy_policy = load_policy(policy_path)
+    if legacy_policy is not None:
+        with SessionLocal.begin() as db:
+            save_policy(db, legacy_policy, replace=False)
     upload_dir = Path(upload_dir or DATA_DIR / "uploads")
     from .privacy import HousekeepingAgent
     runtime = AgentRuntime([LogisticsAgent(match_radius_km, policy_path), BackupAgent(), NgoAgents(match_radius_km),
@@ -343,7 +350,7 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     # ------------------------------------------------------------------ Phase 6: multi-agent layer
     # ------------------------------------------------------------------ Phase 8: simulation & evaluation
     from simulation.evaluate import build_router as build_simulation_router
-    app.include_router(build_simulation_router(require_admin=require_admin, policy_path=policy_path))
+    app.include_router(build_simulation_router(get_db=get_db, require_admin=require_admin, policy_path=policy_path))
 
     # ------------------------------------------------------------------ Phase 9: learned dispatch
     from .learned_api import build_router as build_learned_router

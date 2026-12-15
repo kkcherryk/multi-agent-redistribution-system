@@ -23,6 +23,17 @@ def main(argv=None) -> int:
 
     print("Training the learned dispatcher in the simulator...")
     policy = train_and_save(episodes=args.episodes, progress=progress)
+    from core_service.db import make_engine
+    from core_service.migrations import migrate
+    from core_service.policies import save_policy
+    from shared.config import get_settings
+    from sqlalchemy.orm import Session
+
+    engine = make_engine(get_settings().db_url)
+    migrate(engine)
+    with Session(engine) as db:
+        save_policy(db, policy)
+        db.commit()
     print("\nWhat it learned:")
     for e in policy["explanation"]:
         print(f"  {e['label']:<42} {e['hand_set']:>6} -> {e['learned']:>8}   ({e['change']})")

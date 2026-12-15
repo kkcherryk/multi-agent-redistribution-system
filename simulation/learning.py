@@ -163,7 +163,7 @@ def explain(weights: list[float]) -> list[dict]:
     return out
 
 
-def train_and_save(*, episodes: int = 300, eval_config: ScenarioConfig | None = None, path: Path = POLICY_FILE,
+def train_and_save(*, episodes: int = 300, eval_config: ScenarioConfig | None = None, path: Path | None = POLICY_FILE,
                    progress=None) -> dict:
     trained = train(episodes=episodes, progress=progress)
     report = evaluate(trained["weights"], eval_config)
@@ -179,6 +179,8 @@ def train_and_save(*, episodes: int = 300, eval_config: ScenarioConfig | None = 
         "explanation": explain(trained["weights"]),
         "test": {"config": report["config"], "agents": agents, "learned": learned, **verdict(agents, learned)},
     }
+    if path is None:
+        return policy
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(policy, indent=2), encoding="utf-8")
     return policy
@@ -211,6 +213,12 @@ def load_policy(path: Path | None = None) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return None
+    return validate_policy(data)
+
+
+def validate_policy(data: object) -> dict | None:
+    if not isinstance(data, dict):
         return None
     w = data.get("weights")
     if data.get("features") != NAMES or not isinstance(w, list) or len(w) != len(NAMES) \

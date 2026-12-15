@@ -1,4 +1,10 @@
+import os
+from uuid import uuid4
+
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
+from sqlalchemy.schema import CreateSchema, DropSchema
 
 from shared.messaging import SignInServices
 from fastapi.testclient import TestClient
@@ -18,13 +24,37 @@ HOST_EMAIL, HOST_PASSWORD = "host@frs.test", "host-test-pass-1"
 
 
 @pytest.fixture
-def core_app(tmp_path):
-    app = create_core_app("sqlite://", SERVICE_KEYS, upload_dir=tmp_path / "uploads",
+def test_database_url():
+    url = os.getenv("FRS_TEST_POSTGRES_URL")
+    if not url:
+        yield "sqlite://"
+        return
+
+    # Isolate each test from existing tables and other concurrent test runs.
+    schema = "frs_test_" + uuid4().hex
+    engine = create_engine(url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(CreateSchema(schema))
+        try:
+            isolated = make_url(url).update_query_dict({"options": f"-csearch_path={schema}"})
+            yield isolated.render_as_string(hide_password=False)
+        finally:
+            with engine.begin() as connection:
+                connection.execute(DropSchema(schema, cascade=True))
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture
+def core_app(tmp_path, test_database_url):
+    app = create_core_app(test_database_url, SERVICE_KEYS, upload_dir=tmp_path / "uploads",
                           policy_path=tmp_path / "learned_policy.json")
     with sessionmaker(app.state.engine)() as s:
         accounts.create_account(s, role="host", email=HOST_EMAIL, password=HOST_PASSWORD, display_name="Test Host")
         s.commit()
-    return app
+    yield app
+    app.state.engine.dispose()
 
 
 @pytest.fixture

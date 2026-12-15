@@ -103,7 +103,7 @@ def to_csv(result: dict) -> str:
 MAX_TOTAL_POSTS = 6000  # runs x days x posts per day; keeps one request to roughly half a minute
 
 
-def build_router(*, require_admin, policy_path=None):
+def build_router(*, require_admin, get_db, policy_path=None):
     """Host-only API: POST /internal/simulation/run with any ScenarioConfig fields. If a learned dispatcher has
     been trained (Phase 9), it is compared as a fifth strategy."""
     from fastapi import APIRouter, Depends, HTTPException
@@ -111,7 +111,7 @@ def build_router(*, require_admin, policy_path=None):
     r = APIRouter(prefix="/internal/simulation")
 
     @r.post("/run")
-    def run(body: dict, _: str = Depends(require_admin)):
+    def run(body: dict, _: str = Depends(require_admin), db=Depends(get_db)):
         allowed = {f for f in ScenarioConfig.__dataclass_fields__ if f != "center"}
         unknown = set(body) - allowed
         if unknown:
@@ -124,8 +124,9 @@ def build_router(*, require_admin, policy_path=None):
         if cfg.runs * cfg.days * cfg.posts_per_day > MAX_TOTAL_POSTS:
             raise HTTPException(status_code=422, detail=f"too large: runs x days x posts per day must be at most "
                                                         f"{MAX_TOTAL_POSTS}")
-        from .learning import LearnedStrategy, load_policy
-        policy = load_policy(policy_path)
+        from .learning import LearnedStrategy
+        from core_service.policies import read_policy
+        policy = read_policy(db, policy_path)
         strategies = list(BUILT_IN.values()) + ([LearnedStrategy(policy["weights"])] if policy else [])
         return compare(cfg, strategies)
 

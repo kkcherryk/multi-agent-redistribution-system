@@ -21,13 +21,14 @@ class SwitchIn(BaseModel):
 
 
 def build_router(*, get_db, require_admin, policy_path: Path | None) -> APIRouter:
-    from simulation.learning import load_policy, train_and_save  # local: keeps app start-up light
+    from simulation.learning import train_and_save
+    from .policies import read_policy, save_policy
 
     r = APIRouter(prefix="/internal/learned-dispatch")
 
     def status(db: Session) -> dict:
         setting = db.get(AppSetting, LEARNED_DISPATCH_KEY)
-        policy = load_policy(policy_path)
+        policy = read_policy(db, policy_path)
         return {
             "enabled": bool(setting and setting.value == "on" and policy),
             "switched_on": bool(setting and setting.value == "on"),
@@ -44,12 +45,14 @@ def build_router(*, get_db, require_admin, policy_path: Path | None) -> APIRoute
 
     @r.post("/train")
     def train(body: TrainIn, _: str = Depends(require_admin), db: Session = Depends(get_db)):
-        train_and_save(episodes=body.episodes, **({"path": policy_path} if policy_path else {}))
+        policy = train_and_save(episodes=body.episodes, path=None)
+        save_policy(db, policy)
+        db.commit()
         return status(db)
 
     @r.put("")
     def switch(body: SwitchIn, _: str = Depends(require_admin), db: Session = Depends(get_db)):
-        if body.enabled and load_policy(policy_path) is None:
+        if body.enabled and read_policy(db, policy_path) is None:
             raise HTTPException(status_code=409, detail="train the learned dispatcher before switching it on")
         setting = db.get(AppSetting, LEARNED_DISPATCH_KEY)
         if setting is None:

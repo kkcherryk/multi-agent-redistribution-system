@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from core_service import accounts
 from core_service.db import make_engine
-from core_service.models import Base
+from core_service.migrations import migrate
 from core_service.schemas import RegisterIn
 from shared.config import get_settings
 
@@ -22,7 +22,7 @@ from shared.config import get_settings
 def create_host(db_url: str, email: str, name: str, password: str) -> str:
     data = RegisterIn(email=email, password=password, display_name=name)  # same validation as public sign-up
     engine = make_engine(db_url)
-    Base.metadata.create_all(engine)
+    migrate(engine)
     with sessionmaker(engine)() as session:
         acc = accounts.create_account(session, role="host", email=data.email, password=data.password,
                                       display_name=data.display_name, portal="team-cli")

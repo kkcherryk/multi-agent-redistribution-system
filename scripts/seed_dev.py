@@ -12,7 +12,7 @@ from sqlalchemy.orm import sessionmaker
 
 from core_service import accounts
 from core_service.db import make_engine
-from core_service.models import Base
+from core_service.migrations import migrate
 from shared.config import DATA_DIR, get_settings
 
 DEV_ACCOUNTS = [
@@ -26,7 +26,7 @@ def main() -> None:
     path = DATA_DIR / "dev_credentials.json"
     creds = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     engine = make_engine(get_settings().db_url)
-    Base.metadata.create_all(engine)
+    migrate(engine)
     with sessionmaker(engine)() as session:
         for role, email, name in DEV_ACCOUNTS:
             if accounts.get_by_email(session, email):

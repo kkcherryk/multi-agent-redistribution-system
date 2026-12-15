@@ -92,7 +92,9 @@ The phased roadmap is in [PHASES.md](PHASES.md).
   fairness and urgency should count when choosing who is offered food first.
 * Host portal → Agents tab → "Learned dispatch": train it (about 20 seconds), read its test result on unseen
   cities, and switch it on or off. It is off by default and falls back to the normal rule if not trained.
-* Command line: `python -m simulation.train` (saves `data/learned_policy.json`).
+* Host training saves the policy in the configured database. The core imports an existing
+  `data/learned_policy.json` at startup if the database has no saved policy.
+* Running `python -m simulation.train` updates the configured database and exports `data/learned_policy.json`.
 
 ## Phase 10: hardening and integration
 
@@ -183,6 +185,18 @@ Run all the tests. This takes about 5 minutes, and the app doesn't need to be ru
 
 ```bash
 python -m pytest -q
+```
+
+Setup and core startup apply pending schema upgrades automatically. The `schema_migrations` table
+tracks completed upgrades. Back up the database before upgrading an existing installation.
+
+GitHub Actions runs the full SQLite suite and a PostgreSQL integration suite on pushes and pull requests.
+To run the PostgreSQL checks locally, set `FRS_TEST_POSTGRES_URL` to a test database URL beginning with
+`postgresql+psycopg://`. The test user needs permission to create schemas. Each test creates and removes
+its own schema.
+
+```bash
+python -m pytest -q tests/test_end_to_end.py tests/test_listings.py tests/test_fulfilment.py tests/test_persistence.py
 ```
 
 Train the learned dispatcher from the command line (you can also do this in Host portal → Agents tab):

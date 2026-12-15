@@ -1,7 +1,7 @@
 """Pickup, inspection, delivery and temporary storage (spec Modules 8 and 9)."""
 from __future__ import annotations
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from .accounts import record_event
@@ -15,7 +15,7 @@ OBSERVED_CONDITIONS = ("fresh", "good", "fair", "spoiled")
 
 
 def _assignment_for(db: Session, agent: Account, listing_id: str) -> tuple[FoodListing, Assignment]:
-    listing = db.get(FoodListing, listing_id)
+    listing = db.get(FoodListing, listing_id, with_for_update=True)
     assignment = db.scalar(select(Assignment).where(Assignment.listing_id == listing_id))
     if listing is None or assignment is None or assignment.agent_id != agent.id:
         raise RuleError("pickup not found", 404)
@@ -25,6 +25,17 @@ def _assignment_for(db: Session, agent: Account, listing_id: str) -> tuple[FoodL
 def _require(assignment: Assignment, *allowed: str, action: str) -> None:
     if assignment.status not in allowed:
         raise RuleError(f"cannot {action} while the pickup is '{assignment.status}'")
+
+
+def _change_status(db: Session, assignment: Assignment, status: str) -> None:
+    # Reject a request if another action has already changed the pickup.
+    updated = db.execute(
+        update(Assignment)
+        .where(Assignment.id == assignment.id, Assignment.status == assignment.status)
+        .values(status=status)
+    ).rowcount
+    if updated != 1:
+        raise RuleError("This pickup has already changed. Refresh to see its current status.", 409)
 
 
 def _not_expired(listing: FoodListing, action: str) -> None:
@@ -37,7 +48,7 @@ def _not_expired(listing: FoodListing, action: str) -> None:
 def start_trip(db: Session, agent: Account, listing_id: str) -> Assignment:
     listing, a = _assignment_for(db, agent, listing_id)
     _require(a, AssignmentStatus.ACCEPTED, action="start the trip")
-    a.status = AssignmentStatus.EN_ROUTE
+    _change_status(db, a, AssignmentStatus.EN_ROUTE)
     record_event(db, "pickup.en_route", portal="ngo", actor_id=agent.id, subject_id=listing.id)
     return a
 
@@ -46,8 +57,11 @@ def release(db: Session, agent: Account, listing_id: str, reason: str | None, ra
     """The agent gives the pickup back before collecting. The food is offered to other nearby agents again."""
     listing, a = _assignment_for(db, agent, listing_id)
     _require(a, AssignmentStatus.ACCEPTED, AssignmentStatus.EN_ROUTE, action="give back the pickup")
-    db.delete(a)
-    db.flush()
+    released = db.execute(
+        delete(Assignment).where(Assignment.id == a.id, Assignment.status == a.status)
+    ).rowcount
+    if released != 1:
+        raise RuleError("This pickup has already changed. Refresh to see its current status.", 409)
     expired = listing.expires_at <= utcnow()
     listing.status = ListingStatus.EXPIRED if expired else ListingStatus.ACTIVE
     record_event(db, "pickup.released", portal="ngo", actor_id=agent.id, subject_id=listing.id,
@@ -70,7 +84,8 @@ def inspect(db: Session, agent: Account, listing_id: str, *, decision: str, actu
         if not notes:
             raise RuleError("give a reason when rejecting food", 422)
         outcome, qty = "rejected", float(actual_quantity or 0)
-        a.status, listing.status = AssignmentStatus.REJECTED, ListingStatus.REJECTED
+        _change_status(db, a, AssignmentStatus.REJECTED)
+        listing.status = ListingStatus.REJECTED
     elif decision == "collect":
         if observed_condition == "spoiled":
             raise RuleError("spoiled food cannot be collected - reject it instead", 422)
@@ -83,7 +98,8 @@ def inspect(db: Session, agent: Account, listing_id: str, *, decision: str, actu
         outcome = "full" if qty == listing.quantity else "partial"
         if outcome == "partial" and not notes:
             raise RuleError("add a note explaining the quantity difference", 422)
-        a.status, listing.status = AssignmentStatus.COLLECTED, ListingStatus.COLLECTED
+        _change_status(db, a, AssignmentStatus.COLLECTED)
+        listing.status = ListingStatus.COLLECTED
     else:
         raise RuleError("decision must be collect or reject", 422)
     rec = Inspection(listing_id=listing.id, agent_id=agent.id, outcome=outcome, listed_quantity=listing.quantity,
@@ -108,17 +124,6 @@ def _recipient(db: Session, agent: Account, recipient_id: str) -> Recipient:
     return r
 
 
-def _finish_pickup(db: Session, assignment: Assignment, status: str) -> None:
-    # Only one request can move a collected pickup to its final state.
-    updated = db.execute(
-        update(Assignment)
-        .where(Assignment.id == assignment.id, Assignment.status == AssignmentStatus.COLLECTED)
-        .values(status=status)
-    ).rowcount
-    if updated != 1:
-        raise RuleError("This pickup has already changed. Refresh to see its current status.", 409)
-
-
 def deliver(db: Session, agent: Account, listing_id: str, *, recipient_id: str, received_by: str,
             notes: str | None) -> Handover:
     listing, a = _assignment_for(db, agent, listing_id)
@@ -129,7 +134,7 @@ def deliver(db: Session, agent: Account, listing_id: str, *, recipient_id: str, 
     if len(received_by) < 2:
         raise RuleError("enter the name of the person who received the food", 422)
     qty = _collected_qty(db, listing.id)
-    _finish_pickup(db, a, AssignmentStatus.DELIVERED)
+    _change_status(db, a, AssignmentStatus.DELIVERED)
     h = Handover(listing_id=listing.id, agent_id=agent.id, kind="delivered", quantity=qty, recipient_id=recipient.id,
                  received_by=received_by[:120], notes=(notes or "").strip() or None)
     db.add(h)
@@ -146,7 +151,7 @@ def store(db: Session, agent: Account, listing_id: str, *, location: str | None,
     _not_expired(listing, "stored")
     profile = db.get(NgoProfile, agent.id)
     qty = _collected_qty(db, listing.id)
-    _finish_pickup(db, a, AssignmentStatus.STORED)
+    _change_status(db, a, AssignmentStatus.STORED)
     item = StorageItem(ngo_id=agent.id, listing_id=listing.id, food_type=listing.food_type, unit=listing.unit,
                        stored_quantity=qty, remaining_quantity=qty, expires_at=listing.expires_at,
                        location=((location or "").strip() or (profile.address if profile else "NGO"))[:300])
@@ -167,7 +172,7 @@ def dispose_pickup(db: Session, agent: Account, listing_id: str, reason: str) ->
     reason = (reason or "").strip()
     if not reason:
         raise RuleError("give a reason for disposal", 422)
-    _finish_pickup(db, a, AssignmentStatus.DISPOSED)
+    _change_status(db, a, AssignmentStatus.DISPOSED)
     db.add(Handover(listing_id=listing.id, agent_id=agent.id, kind="disposed", quantity=_collected_qty(db, listing.id),
                     notes=reason[:500]))
     listing.status = ListingStatus.DISPOSED

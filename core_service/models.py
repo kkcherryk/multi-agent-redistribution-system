@@ -443,6 +443,13 @@ class TrustNote(Base):
 
 # ---------------------------------------------------------------- Phase 9: host-controlled settings
 
+class DispatchPolicy(Base):
+    __tablename__ = "dispatch_policy"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    policy: Mapped[dict] = mapped_column(JSON)
+
+
 class AppSetting(Base):
     """Small key/value settings the host controls (e.g. learned dispatch on/off)."""
 

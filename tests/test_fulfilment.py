@@ -132,6 +132,28 @@ def test_release_reoffers_food(world, accepted):
     assert world["ngo"].get("/api/pickups").json() == []
 
 
+@pytest.mark.parametrize("action", ["start", "release", "inspect"])
+def test_stale_action_cannot_undo_collection(core_app, world, accepted, action):
+    with core_app.state.SessionLocal() as db:
+        assignment = db.scalar(select(Assignment).where(Assignment.listing_id == accepted))
+        agent = db.get(Account, assignment.agent_id)
+        assert collect(world["ngo"], accepted).status_code == 200
+        assert assignment.status == "accepted"
+        with pytest.raises(RuleError) as conflict:
+            if action == "start":
+                fulfilment.start_trip(db, agent, accepted)
+            elif action == "release":
+                fulfilment.release(db, agent, accepted, "Vehicle broke down", 5)
+            else:
+                fulfilment.inspect(db, agent, accepted, decision="reject", actual_quantity=0,
+                                   observed_condition="spoiled", notes="Conflicting inspection")
+        assert conflict.value.status == 409
+
+    listing = world["rest"].get("/api/listings").json()[0]
+    assert listing["status"] == "collected"
+    assert listing["inspection"]["outcome"] == "full"
+
+
 def test_cannot_release_after_collection(world, accepted):
     collect(world["ngo"], accepted)
     assert world["ngo"].post(f"/api/pickups/{accepted}/release", json={}).status_code == 409

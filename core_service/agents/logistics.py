@@ -105,8 +105,8 @@ class LogisticsAgent(Agent):
         setting = db.get(AppSetting, LEARNED_DISPATCH_KEY)
         if setting is None or setting.value != "on":
             return None
-        from simulation.learning import load_policy  # local: the simulator package imports this module
-        policy = load_policy(self.policy_path)
+        from ..policies import read_policy
+        policy = read_policy(db, self.policy_path)
         return policy["weights"] if policy else None
 
     def recommend(self, db: Session, listing: FoodListing, *, announce: bool = False) -> list[AgentRecommendation]:

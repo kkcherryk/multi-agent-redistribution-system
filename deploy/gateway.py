@@ -19,6 +19,17 @@ PORTALS = ("admin", "restaurant", "ngo")
 class Gateway:
     def __init__(self, apps: dict, origins: set[str]) -> None:
         self.apps, self.origins, self.error, self.ready = apps, origins, False, bool(apps)
+        self.core_url: str | None = None
+
+    async def _core_healthy(self) -> bool:
+        import httpx
+
+        try:
+            async with httpx.AsyncClient(timeout=2) as client:
+                response = await client.get(f"{self.core_url}/health")
+            return response.status_code == 200
+        except httpx.HTTPError:
+            return False
 
     async def _plain(self, send, status: int, body: bytes, headers=()) -> None:
         await send({"type": "http.response.start", "status": status,
@@ -38,6 +49,10 @@ class Gateway:
         if name == "health":
             if self.error:
                 return await self._plain(send, 503, b'{"status":"failed, see the log"}')
+            if not self.ready:
+                return await self._plain(send, 503, b'{"status":"starting"}')
+            if self.core_url and not await self._core_healthy():
+                return await self._plain(send, 503, b'{"status":"degraded"}')
             return await self._plain(send, 200, b'{"status":"ok"}')
         if not self.ready and scope["method"] != "OPTIONS" and name in (*PORTALS, "landing"):
             origin = dict(scope["headers"]).get(b"origin", b"")
@@ -137,6 +152,7 @@ def build() -> Gateway:
             from shared.config import get_settings
 
             settings = get_settings()
+            gateway.core_url = settings.core_url
             log("connecting to the database and starting the core service")
             start_core(settings)
             log("checking the host account")

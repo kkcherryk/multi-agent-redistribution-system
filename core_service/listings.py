@@ -40,18 +40,29 @@ def expire_due(db: Session) -> int:
     now = utcnow()
     due = list(db.scalars(select(FoodListing).where(FoodListing.status.in_((ListingStatus.ACTIVE, ListingStatus.ASSIGNED)),
                                                     FoodListing.expires_at <= now)))
+    expired = 0
     for listing in due:
-        if listing.status == ListingStatus.ASSIGNED:
+        was_assigned = listing.status == ListingStatus.ASSIGNED
+        changed = db.execute(
+            update(FoodListing)
+            .where(FoodListing.id == listing.id, FoodListing.status == listing.status,
+                   FoodListing.expires_at <= now)
+            .values(status=ListingStatus.EXPIRED)
+        ).rowcount
+        if changed != 1:
+            db.refresh(listing)
+            continue
+        expired += 1
+        if was_assigned:
             a = db.scalar(select(Assignment).where(Assignment.listing_id == listing.id))
             if a is not None:
                 a.status = "expired"
                 record_event(db, "pickup.expired", actor_id=a.agent_id, subject_id=listing.id,
                              restaurant_id=listing.restaurant_id)
-        listing.status = ListingStatus.EXPIRED
         record_event(db, "listing.expired", subject_id=listing.id, restaurant_id=listing.restaurant_id)
     if due:
         db.flush()
-    return len(due)
+    return expired
 
 
 # ---------------------------------------------------------------- eligibility
