@@ -362,6 +362,8 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     # ------------------------------------------------------------------ host assistant ("Ask the system")
     from . import assistant
     app.include_router(assistant.build_router(get_db=get_db, require_admin=require_admin))
+    from . import chatbot
+    app.include_router(chatbot.build_router(get_db=get_db, require_admin=require_admin))
 
     # ------------------------------------------------------------------ Phase 10: notifications & privacy
     from . import notifications, privacy

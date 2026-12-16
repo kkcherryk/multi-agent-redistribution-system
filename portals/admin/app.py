@@ -26,6 +26,16 @@ class AskIn(BaseModel):
     question: str = Field(min_length=3, max_length=300)
 
 
+class ChatTurn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(max_length=4000)
+
+
+class ChatIn(BaseModel):
+    message: str = Field(min_length=2, max_length=500)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=20)
+
+
 class ReviewIn(BaseModel):
     decision: str = Field(max_length=20)
     note: str | None = Field(default=None, max_length=2000)
@@ -133,6 +143,15 @@ def create_admin_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     @app.post("/api/assistant/ask")
     def ask(body: AskIn, _: dict = Depends(host)):
         return core.ask_assistant(body.question)
+
+    # ---- Chatbot (RAG): rules, guide and live records + Groq, with sources (host only)
+    @app.get("/api/assistant/chat")
+    def chat_info(_: dict = Depends(host)):
+        return core.chat_info()
+
+    @app.post("/api/assistant/chat")
+    def chat(body: ChatIn, _: dict = Depends(host)):
+        return core.chat(body.message, [t.model_dump() for t in body.history])
 
     # ---- Phase 7: trust scores (decision support for the host only)
     @app.get("/api/trust")

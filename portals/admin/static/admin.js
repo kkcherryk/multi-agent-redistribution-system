@@ -224,6 +224,7 @@
       $("queue-status").addEventListener("change", () => loadQueue());
       if (window.FRSOverview) window.FRSOverview.show(ui, showTab);  // the page that opens first
     }
+    if (window.FRSChat) window.FRSChat.init(ui, acc);
     loadAll().catch((e) => console.error(e));
   };
 })();

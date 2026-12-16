@@ -216,6 +216,13 @@ class CoreClient:
     def ask_assistant(self, question: str) -> dict:
         return self._request("POST", "/internal/assistant/ask", json={"question": question})
 
+    def chat_info(self) -> dict:
+        return self._request("GET", "/internal/assistant/chat")
+
+    def chat(self, message: str, history: list[dict]) -> dict:  # the AI model can take a while to answer
+        return self._request("POST", "/internal/assistant/chat", json={"message": message, "history": history},
+                             timeout=60)
+
     def add_trust_note(self, account_id: str, note: str, author_id: str) -> dict:
         return self._request("POST", f"/internal/trust/{account_id}/notes", json={"note": note, "author_id": author_id})
 

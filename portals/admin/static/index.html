@@ -110,7 +110,8 @@
       <div id="ai-msg" class="msg" role="status"></div>
       <div id="ai-list" aria-live="polite"></div></div>
     <div id="tab-ask" class="panel hidden"><h2>Ask the system</h2>
-      <p class="note">Answers come only from this system's records and rules, with their source. It can't change anything.</p>
+      <p class="note">Answers come only from this system's records and rules, with their source. It can't change anything.
+        For a conversation with follow-up questions, use the Assistant chat button at the bottom right.</p>
       <form id="ask-form"><label for="ask-q">Your question</label>
         <div class="row"><input id="ask-q" maxlength="300" autocomplete="off" placeholder="Why was the biryani escalated?" style="flex:1;min-width:200px">
           <button type="submit" id="ask-send" class="primary" style="width:auto;margin-top:0">Ask</button></div></form>
@@ -163,6 +164,7 @@ window.PORTAL = { title: 'Host Admin Portal' };
 <script src="/static/portal/agents.js"></script>
 <script src="/static/portal/trust.js"></script>
 <script src="/static/portal/ask.js"></script>
+<script src="/static/portal/chatbot.js"></script>
 <script src="/static/portal/ai.js"></script>
 <script src="/static/portal/helpdesk.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
