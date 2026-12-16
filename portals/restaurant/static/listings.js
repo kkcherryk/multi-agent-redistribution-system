@@ -10,6 +10,27 @@
   const fmt = (iso) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const LABEL = { veg: "Veg", non_veg: "Non-veg", mixed: "Mixed" };
 
+  // Show the "Pickup accepted" popup once per listing, for pickups accepted in the last 12 hours.
+  const SEEN_KEY = "frs-celebrated-pickups";
+  function celebrateNewPickups(items) {
+    if (!window.FRSCelebrate) return;
+    let seen;
+    try { seen = new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || "[]")); } catch { seen = new Set(); }
+    const fresh = items.filter((it) => it.status === "assigned" && it.assignment && !seen.has(it.id) &&
+      Date.now() - new Date(it.assignment.accepted_at) < 12 * 3600 * 1000);
+    if (!fresh.length) return;
+    fresh.forEach((it) => seen.add(it.id));
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-200))); } catch { /* private mode: popup may repeat */ }
+    const it = fresh[fresh.length - 1];
+    const more = fresh.length > 1 ? ` (+${fresh.length - 1} more pickup${fresh.length > 2 ? "s" : ""} accepted)` : "";
+    window.FRSCelebrate.show({
+      title: "Pickup accepted",
+      text: `${it.assignment.ngo_name} will collect your ${it.food_type} (${it.quantity} ${it.unit}). ` +
+        `${it.assignment.representative_name} is the collector.${more}`,
+      icon: "truck", badge: "NGO assigned",
+    });
+  }
+
   window.PORTAL.extras.push((acc, ui) => {
     const root = document.getElementById("food");
     root.replaceChildren();
@@ -78,6 +99,7 @@
 
     async function loadList() {
       const items = await ui.api("/listings");
+      celebrateNewPickups(items);
       list.replaceChildren();
       if (!items.length) list.append(ui.el("p", { class: "note" }, "You haven't posted any food yet."));
       for (const it of items) {

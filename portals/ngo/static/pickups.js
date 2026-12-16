@@ -24,6 +24,17 @@
     return [w, s];
   }
 
+  // "Food delivered" popup with ribbons, shown after the server has saved the handover.
+  function celebrateDelivery(recipientId, what) {
+    if (!window.FRSCelebrate) return;
+    const r = recipients.find((x) => String(x.id) === String(recipientId));
+    window.FRSCelebrate.show({
+      title: "Food delivered",
+      text: `${what} reached ${r ? r.name : "the recipient"}. Thank you for making sure it didn't go to waste.`,
+      icon: "heart", badge: "Delivered",
+    });
+  }
+
   async function post(ui, path, body) {
     return ui.api(path, { method: "POST", body: JSON.stringify(body || {}) });
   }
@@ -99,7 +110,11 @@
       g.append(rw, bw);
       const deliver = ui.el("button", { type: "button", class: "primary", style: "width:auto;margin-top:8px" }, "Confirm delivery");
       deliver.disabled = !recipients.length;
-      deliver.addEventListener("click", run(() => post(ui, `${base}/deliver`, { recipient_id: rec.value, received_by: by.value })));
+      deliver.addEventListener("click", run(async () => {
+        const qty = it.inspection ? it.inspection.actual_quantity : it.quantity;
+        await post(ui, `${base}/deliver`, { recipient_id: rec.value, received_by: by.value });
+        celebrateDelivery(rec.value, `${it.food_type} (${qty} ${it.unit})`);
+      }));
       const row = ui.el("div", { class: "row", style: "margin-top:8px" });
       const store = ui.el("button", { type: "button" }, "Store at NGO for later");
       store.addEventListener("click", run(() => post(ui, `${base}/store`, {})));
@@ -232,6 +247,7 @@
           give.addEventListener("click", async () => {
             try {
               await ui.api(`/storage/${s.id}/distribute`, { method: "POST", body: JSON.stringify({ recipient_id: rec.value, quantity: Number(qty.value), received_by: by.value }) });
+              celebrateDelivery(rec.value, `${s.food_type} (${Number(qty.value)} ${s.unit})`);
               await window.FRSFeedReload();
             } catch (e) { msg.textContent = e.message; msg.className = "msg err"; }
           });
