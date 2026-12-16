@@ -122,13 +122,27 @@
     if (parts.length) $("#impact-live-text").textContent = "Right now: " + parts.join(" · ");
     paint();
   }
+  // The free server sleeps when idle and needs up to a minute to wake: keep trying every 8 s for about
+  // 2 minutes, saying so, before showing the error.
+  let wakeTries = 0, wakeTimer = null;
   async function loadImpact() {
+    clearTimeout(wakeTimer);
     try {
       const r = await fetch("/api/impact", { headers: { Accept: "application/json" } });
       if (!r.ok) throw new Error(String(r.status));
+      wakeTries = 0;
       showImpact(await r.json());
     } catch {
-      if (!latest) { statsBox.hidden = true; $("#impact-error").hidden = false; }
+      if (latest) return;
+      statsBox.hidden = true;
+      const err = $("#impact-error");
+      err.hidden = false;
+      if (++wakeTries <= 15) {
+        err.textContent = "Loading the latest numbers - the server is waking up, this can take up to a minute...";
+        wakeTimer = setTimeout(loadImpact, 8000);
+      } else {
+        err.textContent = "Impact numbers are unavailable right now. Please check back soon.";
+      }
     }
   }
   new IntersectionObserver((entries, obs) => {
