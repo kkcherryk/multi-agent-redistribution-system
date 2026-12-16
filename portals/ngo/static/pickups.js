@@ -142,6 +142,14 @@
       const past = items.filter((x) => !["assigned", "collected"].includes(x.status));
       if (!current.length) container.append(ui.el("p", { class: "note" }, "No pickup in progress. Accept food below."));
       for (const it of current) container.append(card(ui, it, reload, mapLink, true));
+      // Floating direction map: to the restaurant until the food is collected, then to the drop-off (set once
+      // the route arrives in card()).
+      const trip = current[0];
+      if (window.FRSNav) {
+        if (!trip) window.FRSNav.hide();
+        else if (trip.status !== "collected") window.FRSNav.show({ id: trip.id, step: "collect", lat: trip.latitude,
+                                                                   lon: trip.longitude, name: trip.restaurant.name });
+      }
       if (past.length) {
         const d = ui.el("details");
         d.append(ui.el("summary", {}, `Past pickups (${past.length})`));
@@ -173,7 +181,17 @@
         routeBox.append(ui.el("div", { class: "meta" },
           `${r.order.join(" → ")} · about ${r.total_km} km, ${Math.round(r.total_minutes)} min`));
         for (const l of r.legs) routeBox.append(ui.el("div", { class: "meta" }, `${l.from} → ${l.to}: ${l.km} km, ~${Math.round(l.minutes)} min`));
-        routeBox.append(ui.el("a", { href: r.directions_url, target: "_blank", rel: "noopener" }, "Open turn-by-turn directions"));
+        if (window.FRSNav && it.status === "collected" && r.destination_point)
+          window.FRSNav.show({ id: it.id, step: "drop", lat: r.destination_point.latitude,
+                               lon: r.destination_point.longitude, name: r.destination.name });
+        const links = ui.el("div", { class: "row" });
+        if (window.FRSNav) {
+          const mapBtn = ui.el("a", { href: "#" }, "Show direction map");
+          mapBtn.addEventListener("click", (e) => { e.preventDefault(); window.FRSNav.open(); });
+          links.append(mapBtn);
+        }
+        links.append(ui.el("a", { href: r.directions_url, target: "_blank", rel: "noopener" }, "Open full trip in Google Maps"));
+        routeBox.append(links);
         routeBox.append(ui.el("div", { class: "note" }, "Estimate: " + r.assumptions));
       }).catch((e) => routeBox.replaceChildren(ui.el("span", { class: "note" }, "Route unavailable: " + e.message)));
     }

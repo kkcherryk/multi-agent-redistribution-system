@@ -166,6 +166,7 @@ class LogisticsAgent(Agent):
         plan = plan_route(stops, reorder=False)
         points = [p for _, p in stops]
         return {**plan.as_dict(), "destination": {"name": dest_label, "kind": dest_kind},
+                "destination_point": {"latitude": destination[0], "longitude": destination[1]},
                 "backup_collection": backup, "directions_url": directions_url(points),
                 "assumptions": "road distance = straight line x 1.35; average city speed 18 km/h; total includes 5 min at each stop"}
 

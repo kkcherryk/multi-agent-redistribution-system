@@ -36,6 +36,7 @@
 
     async function send(pos) {
       pending = pos;
+      window.dispatchEvent(new CustomEvent("frs:position", { detail: pos }));  // the direction map follows every fix
       if (Date.now() - lastSent < SEND_EVERY_MS) return;  // throttle; the newest position is sent next time
       lastSent = Date.now();
       try {
@@ -52,7 +53,10 @@
       if (!navigator.geolocation) return show("This browser cannot share location.");
       lastSent = 0;
       watchId = navigator.geolocation.watchPosition(send,
-        (err) => { show("Could not read your location: " + err.message); stopSharing(false); },
+        (err) => {
+          show("Could not read your location: " + err.message); stopSharing(false);
+          window.dispatchEvent(new CustomEvent("frs:position-error", { detail: err }));
+        },
         { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
       try { localStorage.setItem(KEY, "1"); } catch {}
       show("Waiting for your position…", true);
@@ -69,6 +73,9 @@
       }
       refreshButtons();
     }
+
+    // The direction map turns sharing on by itself while a pickup is in progress.
+    window.FRSLocation = { start() { if (!sharing()) startSharing(); }, sharing, last: () => pending };
 
     start.addEventListener("click", startSharing);
     stop.addEventListener("click", () => stopSharing(true));

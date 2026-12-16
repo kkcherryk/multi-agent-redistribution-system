@@ -10,13 +10,14 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-# Pages load Leaflet (unpkg), Chart.js (jsdelivr) and OpenStreetMap tiles; everything else comes from the portal.
+# Pages load Leaflet (unpkg), Chart.js (jsdelivr) and OpenStreetMap tiles, and the NGO direction map asks the
+# free OSRM demo server for road routes; everything else comes from the portal.
 PAGE_CSP = ("default-src 'self'; "
             "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net https://accounts.google.com; "
             "style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com https://accounts.google.com; "
             "frame-src https://accounts.google.com; "
             "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com https://images.unsplash.com; "
-            "connect-src 'self' https://nominatim.openstreetmap.org https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; "
+            "connect-src 'self' https://nominatim.openstreetmap.org https://router.project-osrm.org https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; "
             "form-action 'self'; frame-ancestors 'none'")
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
