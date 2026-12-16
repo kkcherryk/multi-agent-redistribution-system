@@ -178,6 +178,13 @@ def record_pieces(db: Session) -> list[dict]:
         for review: {pending}. Verified NGOs available now: {available}. Escalations that need the host: {needs_host}.""",
         "summary overview today numbers how many count total attention status platform now right"))
 
+    for when, label in (("today", "today (last 24 hours)"), ("this week", "this week (last 7 days)")):
+        rep = assistant.ask_report(db, when)    # the same numbers the Ask tab gives, so both always agree
+        lines = [rep["answer"]] + [f"{i['title']}: {i['text']}" for i in rep["items"]]
+        out.append(_piece("record", f"Delivery report {label}", " ".join(lines),
+                          "report analysis summary successful unsuccessful failed delivered deliveries top best most "
+                          "active ngo hours performance ranking how many today week"))
+
     recent = list(db.scalars(select(FoodListing).where(
         (FoodListing.status.in_((ListingStatus.ACTIVE, *ListingStatus.IN_PROGRESS))) | (FoodListing.updated_at >= now - timedelta(days=3)))
         .order_by(FoodListing.updated_at.desc()).limit(120)))

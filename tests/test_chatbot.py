@@ -149,3 +149,11 @@ def test_model_is_told_to_stay_on_topic(world, model):  # noqa: F811
     chat(world, "How is an NGO chosen?")
     system = model.sent[-1][0].content
     assert "ONLY help with this platform" in system and chatbot.OFF_TOPIC in system and "passwords" in system
+
+
+def test_delivery_report_reaches_the_model(world, model):  # noqa: F811
+    finish(world["ngo"], world["rest"], how="store")
+    finish(world["ngo"], world["rest"], how="release")
+    chat(world, "I need the analysis for today about successful and unsuccessful deliveries with the top ngo names")
+    assert "Delivery report today" in model.context
+    assert "1 successful pickup (delivered or stored) and 1 unsuccessful (1 given back)" in model.context

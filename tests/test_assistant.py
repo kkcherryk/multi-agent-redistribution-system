@@ -77,3 +77,45 @@ def test_host_only(portals, world):  # noqa: F811
     fresh = portals["admin"].__class__(portals["admin"].app)
     assert fresh.post("/api/assistant/ask", json={"question": "Which food is waiting?"}).status_code == 401
     assert world["host"].post("/api/assistant/ask", json={"question": "x" * 301}).status_code == 422
+
+
+# ---------------------------------------------------------------- questions hosts really asked on the live site
+
+@pytest.mark.parametrize("question, title", [
+    ("Can I know how will the system decide on the trust score and ngo will have any reviews based on that", "Trust score"),
+    ("How will you suggest the ngo for the delivery", "How an NGO is chosen"),
+    ("How do we trust the hotel for the surplus food?", "Trusting a restaurant's food"),
+])
+def test_real_rule_questions(world, question, title):  # noqa: F811
+    a = ask(world, question)
+    assert a["kind"] == "rule" and a["source"] == f"Project rule: {title}", a
+
+
+def test_what_can_you_answer(world):  # noqa: F811
+    for q in ("What can u answer to me", "what can you do", "help me"):
+        a = ask(world, q)
+        assert a["kind"] == "help" and "delivery report" in a["answer"], a
+
+
+def test_delivery_report_with_top_ngos(world):  # noqa: F811
+    q = ("I need the analysis for today about successful deliveries and unsuccessful ones along with the ngo names "
+         "with the top ngo names who are active for more hours and the no of deliveries thye are done")
+    assert "Nothing to report yet" in ask(world, q)["answer"]
+    finish(world["ngo"], world["rest"], how="store")
+    finish(world["ngo"], world["rest"], how="store")
+    finish(world["ngo"], world["rest"], how="release")
+    a = ask(world, q)
+    assert a["kind"] == "records" and a["source"] == "Pickup records", a
+    assert a["answer"].startswith("In the last 24 hours: 2 successful pickups (delivered or stored) and 1 unsuccessful "
+                                  "(1 given back).")
+    assert "Top NGO: NGO near@example.org with 2 completed." in a["answer"]
+    top = a["items"][0]
+    assert top["title"] == "#1 NGO near@example.org" and top["text"].startswith("2 completed (") and "1 given back" in top["text"]
+    assert "h on pickups" in top["text"] and "@example" not in str(a).replace("NGO near@example.org", "")
+    assert "last 7 days" in ask(world, "delivery report this week")["answer"]
+
+
+@pytest.mark.parametrize("question", ["hi how is the weather", "tell me a joke", "who is the prime minister",
+                                      "best movie this year"])
+def test_unrelated_talk_still_refused(world, question):  # noqa: F811
+    assert ask(world, question)["kind"] == "unknown"

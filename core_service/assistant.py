@@ -19,13 +19,13 @@ from sqlalchemy.orm import Session
 
 from . import listings
 from .agents import backup, logistics, routing
-from .models import (Account, AccountStatus, BackupRequest, Event, FoodListing, ListingEscalation, ListingStatus,
-                     NgoProfile, utcnow)
+from .models import (Account, AccountStatus, Assignment, BackupRequest, Event, FoodListing, Handover,
+                     ListingEscalation, ListingStatus, NgoProfile, utcnow)
 from .privacy import RETENTION_DAYS
 
 SUGGESTIONS = ["Why was this food escalated?", "Which NGOs gave back pickups this week?",
                "What's the rule for expired food?", "Which food is still waiting?", "Which NGOs are available now?",
-               "How is an NGO chosen?"]
+               "How is an NGO chosen?", "Today's delivery report"]
 MAX_ITEMS = 8
 MIN_SCORE = 0.16       # below this similarity a rule is not a real match
 STAGES = {"widened": f"alert widened to {backup.EXTENDED_RADIUS_KM:.0f} km", "backup_requested": "backup NGO asked",
@@ -50,7 +50,7 @@ def rules() -> list[dict]:
                  f"left. The Backup agent then widens the alert from {km:.0f} km to {wide:.0f} km. After "
                  f"{backup.WIDEN_WAIT_MINUTES} more minutes it asks opted-in backup NGOs one at a time "
                  f"({backup.BACKUP_RESPONSE_MINUTES} minutes each). If nobody is left, the host is told."},
-        {"title": "How an NGO is chosen", "keys": "choose chosen choice select assign assigned recommend recommended bid ranking best score decide",
+        {"title": "How an NGO is chosen", "keys": "choose chosen choice select assign assigned recommend recommended suggest suggestion bid ranking best score decide nearest ngo delivery pickup",
          "text": f"The Logistics agent asks NGOs within {km:.0f} km for a bid. Bid = travel minutes + a low-trust penalty "
                  f"(at most 10 minutes) + {logistics.FAIRNESS_MIN_PER_RECENT_JOB:.0f} minutes per pickup in the last 24 hours. "
                  f"The {logistics.TOP_N} lowest bids are marked Recommended. The first person to press Accept gets the food."},
@@ -61,10 +61,19 @@ def rules() -> list[dict]:
         {"title": "Giving a pickup back", "keys": "give back returned release cancel pickup happens after rule",
          "text": "An NGO can give a pickup back before collecting the food. If the food has not expired it is offered to other "
                  "nearby NGOs again. Each give-back counts as a failure in that NGO's trust score."},
-        {"title": "Trust score", "keys": "trust score calculated reputation confidence low block blocked rating",
-         "text": "Trust = (successes + 1) / (successes + failures + 2) x 100, so a new account starts at 50. Delivered or "
-                 "stored food is a success; a give-back, an uncollected pickup or disposed food is a failure. Trust never "
-                 "blocks anyone automatically."},
+        {"title": "Trust score", "keys": "trust score calculated decide decided reputation confidence low block blocked rating review reviews feedback ngo",
+         "text": "Trust = (successes + 1) / (successes + failures + 2) x 100, so a new account starts at 50. For an NGO, food "
+                 "delivered or stored is a success; a give-back, a pickup that expired before collection or collected food "
+                 "that had to be disposed is a failure. Confidence is low under 5 finished pickups, medium under 20, then "
+                 "high. Two or more give-backs in 7 days are flagged for review. There are no public star reviews: the "
+                 "score, its reasons and the host's own trust notes are shown only to the host in the Trust tab. Trust "
+                 "never blocks anyone automatically; the host decides."},
+        {"title": "Trusting a restaurant's food", "keys": "trust restaurant food safe safety quality check checked inspect inspection licence verified surplus genuine fake",
+         "text": "A restaurant must be verified by the host, with its food licence and documents, before it can post. Every "
+                 "post needs a photo, the time the food was cooked and a best-before time. When an NGO collects it, the NGO "
+                 "checks the food: full quantity, less than listed, or rejected (spoiled or wrong food). Those checks build "
+                 "the restaurant's trust score: the full amount is a success, a rejection is a failure and a short quantity "
+                 "half a failure. Three rejections or two short quantities in 7 days are flagged for the host."},
         {"title": "One place, one account", "keys": "duplicate second two accounts same place phone licence registration",
          "text": "A phone number, a food licence number and an NGO registration ID can each belong to only one account."},
         {"title": "Verification", "keys": "verify verified verification approve application hold decline documents review",
@@ -85,9 +94,14 @@ STOP = set("a an the is are was were be been do does did of to in on at for and 
            "please tell show give us if has have had not no s t".split())
 
 
+SYNONYMS = {"hotel": "restaurant", "hotels": "restaurant", "dhaba": "restaurant", "u": "you", "ur": "your",
+            "organisation": "ngo", "organization": "ngo", "charity": "ngo"}
+
+
 def words(text: str) -> list[str]:
     out = []
     for w in re.findall(r"[a-z0-9]+", text.lower().replace("'", "")):
+        w = SYNONYMS.get(w, w)
         if w in STOP:
             continue
         for end in ("ing", "ies", "es", "ed", "s"):  # light stemming: expired / expires / expiry stay close
@@ -205,6 +219,74 @@ def ask_available(db: Session, q: str) -> dict:
                   "NGO directory", [{"title": n, "text": "Marked as available.", "at": None} for n in names[:MAX_ITEMS]])
 
 
+def _amount(qty: float, unit: str) -> str:
+    return f"{qty:g} {unit}"
+
+
+def ask_report(db: Session, q: str) -> dict:
+    """Successful and unsuccessful pickups in a window, with the NGOs behind them and the most active NGOs."""
+    span, label = _window(q)
+    since = utcnow() - span
+    done = list(db.execute(select(Handover, FoodListing).join(FoodListing, FoodListing.id == Handover.listing_id)
+                           .where(Handover.kind.in_(("delivered", "stored")), Handover.created_at >= since)
+                           .order_by(Handover.created_at.desc())))
+    released = list(db.scalars(select(Event).where(Event.type == "pickup.released", Event.created_at >= since)))
+    failed_status = (ListingStatus.EXPIRED, ListingStatus.DISPOSED, ListingStatus.REJECTED, ListingStatus.CANCELLED)
+    failed = list(db.scalars(select(FoodListing).where(FoodListing.status.in_(failed_status),
+                                                       FoodListing.updated_at >= since)
+                             .order_by(FoodListing.updated_at.desc())))
+
+    seen, per_ngo = set(), {}
+    for h, food in done:
+        if food.id in seen:
+            continue
+        seen.add(food.id)
+        row = per_ngo.setdefault(h.agent_id, {"done": 0, "qty": {}, "minutes": 0.0, "back": 0})
+        row["done"] += 1
+        row["qty"][food.unit] = row["qty"].get(food.unit, 0) + h.quantity
+        acc = db.scalar(select(Assignment.accepted_at).where(Assignment.listing_id == food.id))
+        if acc:
+            row["minutes"] += max(0.0, (h.created_at - acc).total_seconds() / 60)
+    for e in released:
+        per_ngo.setdefault(e.actor_id or "", {"done": 0, "qty": {}, "minutes": 0.0, "back": 0})["back"] += 1
+
+    ok = len(seen)
+    kinds = Counter(f.status for f in failed)
+    bad = len(failed) + len(released)
+    if not ok and not bad:
+        return _reply("records", f"No pickups were finished or lost in {label}. Nothing to report yet.", "Pickup records")
+
+    parts = [f"{n} {name}" for name, n in (("expired", kinds[ListingStatus.EXPIRED]), ("given back", len(released)),
+                                           ("disposed", kinds[ListingStatus.DISPOSED]),
+                                           ("rejected at pickup", kinds[ListingStatus.REJECTED]),
+                                           ("cancelled", kinds[ListingStatus.CANCELLED])) if n]
+    answer = (f"In {label}: {ok} successful pickup{'' if ok == 1 else 's'} (delivered or stored) and {bad} unsuccessful"
+              + (f" ({', '.join(parts)})." if parts else "."))
+    ranked = sorted(per_ngo.items(), key=lambda kv: (-kv[1]["done"], -kv[1]["minutes"], kv[1]["back"]))
+    if ranked and ranked[0][1]["done"]:
+        answer += f" Top NGO: {_name(db, ranked[0][0])} with {ranked[0][1]['done']} completed."
+    items = []
+    for i, (aid, r) in enumerate(ranked[:MAX_ITEMS], 1):
+        qty = ", ".join(_amount(v, u) for u, v in r["qty"].items()) or "no food"
+        hours = r["minutes"] / 60
+        text = (f"{r['done']} completed ({qty}), about {hours:.1f} h on pickups from accept to handover"
+                + (f", {r['back']} given back" if r["back"] else "") + ".")
+        items.append({"title": f"#{i} {_name(db, aid)}", "text": text, "at": None})
+    for f in failed[:max(0, MAX_ITEMS - len(items))]:
+        ngo = db.scalar(select(Assignment.agent_id).where(Assignment.listing_id == f.id))
+        who = f", NGO: {_name(db, ngo)}" if ngo else ""
+        items.append({"title": f"Unsuccessful: {f.food_type} from {_name(db, f.restaurant_id)}",
+                      "text": f"{_amount(f.quantity, f.unit)}, ended as {f.status}{who}.", "at": _iso(f.updated_at)})
+    return _reply("records", answer, "Pickup records", items)
+
+
+HELP_TEXT = ("I answer questions about this platform from its own records and rules. For example: a delivery report for "
+             "today or this week (successful and unsuccessful pickups, top NGOs), which food is waiting or escalated, which "
+             "NGOs gave pickups back or are available, and how the rules work - expired food, how an NGO is chosen, trust "
+             "scores, checking a restaurant's food, verification, travel estimates and privacy. I can't change anything, "
+             "and I don't answer questions that aren't about this platform.")
+
+
 def _reply(kind: str, answer: str, source: str | None, items: list[dict] | None = None) -> dict:
     return {"kind": kind, "answer": answer, "source": source, "items": items or [], "suggestions": SUGGESTIONS}
 
@@ -216,6 +298,8 @@ def answer(db: Session, question: str) -> dict:
     listings.expire_due(db)  # the same freshness rule as everywhere else
     db.commit()
     q = " ".join(question.lower().split())
+    if re.search(r"\bwhat (can|do|all) (you|u)\b|\bwhat (questions|things) can\b|\bhelp me\b|^help\b|what do you know", q):
+        return _reply("help", HELP_TEXT, None)
     wants_rule = bool(re.search(r"\brules?\b|\bpolicy\b|^how\b|^when\b|what happens|^can\b", q))
     if not wants_rule:
         if GIVE_BACK.search(q):
@@ -226,6 +310,9 @@ def answer(db: Session, question: str) -> dict:
             return ask_waiting(db, q)
         if re.search(r"\bavailable\b|on duty", q) and re.search(r"ngo|agent|collector|who", q):
             return ask_available(db, q)
+        if re.search(r"analy|report|summary|statistic|stats|how many|successful|unsuccessful|failed|top ngo|most active|"
+                     r"best ngo|perform|deliver(ed|ies|y)", q):
+            return ask_report(db, q)
     rule, score = best_rule(q)
     if rule is None or score < MIN_SCORE:
         return _reply("unknown", "I don't know. I can only answer from this system's records and rules. "
