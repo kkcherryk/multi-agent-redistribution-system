@@ -23,7 +23,7 @@ from . import files
 from .agents.runtime import Agent
 from .models import (Account, AccountStatus, AgentLocation, AgentMessage, Assignment, AssignmentStatus,
                      BackupVolunteer, Document, Event, FoodListing, ListingStatus, LocationPing, NgoProfile,
-                     Notification, Recipient, RestaurantProfile, Review, StorageItem, TrustNote, utcnow)
+                     HelpTicket, Notification, Recipient, RestaurantProfile, Review, StorageItem, TrustNote, utcnow)
 from .onboarding import profile_dict
 from .schemas import AccountOut
 
@@ -104,6 +104,7 @@ def export_account(db: Session, account: Account) -> dict:
         "reviews": _rows(db.scalars(select(Review).where(Review.account_id == aid))),
         "trust_notes": _rows(db.scalars(select(TrustNote).where(TrustNote.account_id == aid))),
         "notifications": _rows(db.scalars(select(Notification).where(Notification.account_id == aid))),
+        "help_tickets": _rows(db.scalars(select(HelpTicket).where(HelpTicket.raised_by == aid))),
         "events": _rows(db.scalars(select(Event).where(or_(Event.actor_id == aid, Event.subject_id == aid))
                                    .order_by(Event.id).limit(2000))),
     }
@@ -139,7 +140,8 @@ def erase_account(db: Session, account: Account, *, upload_dir: Path, host_id: s
         files.remove(db, upload_dir, doc.storage_key)
     for model, col in ((Document, Document.account_id), (AgentLocation, AgentLocation.agent_id),
                        (LocationPing, LocationPing.agent_id), (Notification, Notification.account_id),
-                       (BackupVolunteer, BackupVolunteer.agent_id), (TrustNote, TrustNote.account_id)):
+                       (BackupVolunteer, BackupVolunteer.agent_id), (TrustNote, TrustNote.account_id),
+                       (HelpTicket, HelpTicket.raised_by)):
         db.execute(delete(model).where(col == aid))
     rp = db.get(RestaurantProfile, aid)
     if rp:

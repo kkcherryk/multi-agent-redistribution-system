@@ -43,6 +43,16 @@ def create_restaurant_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAP
     def photo(listing_id: str, account: dict = Depends(me)):
         return document_response(*core.listing_photo(listing_id, viewer_id=account["id"]))
 
+
+    # ---- Help button (top right): report a problem with an order to the support team
+    @app.get("/api/help")
+    def my_help(account: dict = Depends(me)):
+        return core.my_help(account["id"])
+
+    @app.post("/api/help", status_code=201)
+    def ask_help(body: dict, account: dict = Depends(me)):
+        return core.ask_help(account["id"], body)
+
     return app
 
 

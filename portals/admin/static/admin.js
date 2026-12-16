@@ -197,14 +197,16 @@
   }
 
   async function loadAll() {
-    await Promise.all([loadQueue(), loadAgents(), loadAccounts(), loadListings(), loadStorage()]);
+    await Promise.all([loadQueue(), loadAgents(), loadAccounts(), loadListings(), loadStorage(),
+                       window.FRSHelpDesk ? window.FRSHelpDesk.count(ui) : null]);
   }
 
   function showTab(name) {
     for (const b of document.querySelectorAll("#admin-tabs button")) b.classList.toggle("active", b.dataset.tab === name);
-    for (const t of ["overview", "ai", "ask", "map", "queue", "listings", "agents-ai", "trust", "simulation", "storage", "agents", "accounts", "events", "privacy"]) $("tab-" + t).classList.toggle("hidden", t !== name);
+    for (const t of ["overview", "help", "ai", "ask", "map", "queue", "listings", "agents-ai", "trust", "simulation", "storage", "agents", "accounts", "events", "privacy"]) $("tab-" + t).classList.toggle("hidden", t !== name);
     if (name === "overview" && window.FRSOverview) window.FRSOverview.show(ui, showTab);
     if (name === "simulation" && window.FRSSimulation) window.FRSSimulation.show(ui);
+    if (name === "help" && window.FRSHelpDesk) window.FRSHelpDesk.show(ui);
     if (name === "ai" && window.FRSAi) window.FRSAi.show(ui);
     if (name === "ask" && window.FRSAsk) window.FRSAsk.show(ui);
     if (name === "trust" && window.FRSTrust) window.FRSTrust.show(ui);

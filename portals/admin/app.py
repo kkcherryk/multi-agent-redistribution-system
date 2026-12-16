@@ -113,6 +113,14 @@ def create_admin_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     def ai_overview(_: dict = Depends(host)):
         return core.ai_coordinator()
 
+    @app.get("/api/help")
+    def help_tickets(status: str | None = None, _: dict = Depends(host)):
+        return core.help_tickets(status)
+
+    @app.post("/api/help/{ticket_id}/resolve")
+    def resolve_help(ticket_id: str, body: dict, me: dict = Depends(host)):
+        return core.resolve_help(ticket_id, body, me["id"])
+
     @app.post("/api/ai-coordinator/run")
     def ai_run(_: dict = Depends(host)):
         return core.run_ai_coordinator()

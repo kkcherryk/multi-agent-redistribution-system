@@ -200,6 +200,19 @@ class CoreClient:
         return self._request("POST", f"/internal/ai-coordinator/suggestions/{suggestion_id}/{decision}",
                              params={"host_id": host_id})
 
+    # ---- Help requests
+    def my_help(self, account_id: str) -> dict:
+        return self._request("GET", f"/internal/accounts/{account_id}/help")
+
+    def ask_help(self, account_id: str, body: dict) -> dict:
+        return self._request("POST", f"/internal/accounts/{account_id}/help", json=body)
+
+    def help_tickets(self, status: str | None = None) -> dict:
+        return self._request("GET", "/internal/help", params={"status": status} if status else None)
+
+    def resolve_help(self, ticket_id: str, body: dict, host_id: str) -> dict:
+        return self._request("POST", f"/internal/help/{ticket_id}/resolve", params={"host_id": host_id}, json=body)
+
     def ask_assistant(self, question: str) -> dict:
         return self._request("POST", "/internal/assistant/ask", json={"question": question})
 

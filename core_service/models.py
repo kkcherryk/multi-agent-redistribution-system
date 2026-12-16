@@ -482,6 +482,29 @@ class AiSuggestion(Base):
     decided_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
+class HelpTicket(Base):
+    """A Help request from an NGO or restaurant (vehicle broke down, running late, NGO did not come...).
+    open -> resolved. The host closes it with an action: find another NGO, cancel the order, or just a note."""
+
+    __tablename__ = "help_tickets"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    raised_by: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(20))                  # ngo / restaurant
+    listing_id: Mapped[str | None] = mapped_column(ForeignKey("food_listings.id", ondelete="SET NULL"),
+                                                   nullable=True, index=True)
+    issue: Mapped[str] = mapped_column(String(40))                 # code from help.ISSUES
+    details: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    request: Mapped[str] = mapped_column(String(20))               # late / cant_come / need_help
+    delay_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)
+    resolution: Mapped[str | None] = mapped_column(String(40), nullable=True)   # find_ngo / cancel / resolved
+    host_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
 class Notification(Base):
     """An in-app message for one account (shown under the bell in that account's portal)."""
 

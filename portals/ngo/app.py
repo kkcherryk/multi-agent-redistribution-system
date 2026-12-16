@@ -108,6 +108,16 @@ def create_ngo_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
             raise HTTPException(status_code=404, detail="unknown action")
         return core.storage_action(item_id, action, account["id"], body)
 
+
+    # ---- Help button (top right): report a problem with an order to the support team
+    @app.get("/api/help")
+    def my_help(account: dict = Depends(agent)):
+        return core.my_help(account["id"])
+
+    @app.post("/api/help", status_code=201)
+    def ask_help(body: dict, account: dict = Depends(agent)):
+        return core.ask_help(account["id"], body)
+
     return app
 
 

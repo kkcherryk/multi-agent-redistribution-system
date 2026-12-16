@@ -68,6 +68,7 @@
     <div class="panel"><h2 id="welcome"></h2><dl id="profile"></dl></div>
     <div class="section-tabs" id="admin-tabs">
       <button type="button" data-tab="overview" class="active">Overview</button>
+      <button type="button" data-tab="help">Help requests <span id="help-count"></span></button>
       <button type="button" data-tab="ask">Ask the system</button>
       <button type="button" data-tab="ai">AI coordinator</button>
       <button type="button" data-tab="map">Live map</button>
@@ -92,6 +93,14 @@
         <span><i style="background:#cf222e"></i>Agent unavailable</span><span><i style="background:transparent;border:2px dashed #888"></i>Last known / NGO base</span>
       </div></div>
     <div id="tab-overview" class="overview"></div>
+    <div id="tab-help" class="panel hidden"><h2>Help requests</h2>
+      <p class="note">Problems NGOs and restaurants reported with the Help button: a vehicle broke down, the NGO is late or
+        hasn't arrived, food is no longer available. Find another NGO for the food, cancel the order, or reply with a note.
+        The person who asked is told under their bell.</p>
+      <div class="row"><label for="help-filter" style="margin:0">Show</label>
+        <select id="help-filter" style="width:auto"><option value="open">Open</option><option value="">All</option></select></div>
+      <div id="help-msg" class="msg" role="status"></div>
+      <div id="help-list" aria-live="polite"></div></div>
     <div id="tab-ai" class="panel hidden"><h2>AI coordinator</h2>
       <p class="note">An AI agent (LangGraph with a Groq language model) looks at food that is still waiting, decides which
         checks to run, and suggests one action per food. It only reads data, never sees phone numbers or emails, and
@@ -155,6 +164,7 @@ window.PORTAL = { title: 'Host Admin Portal' };
 <script src="/static/portal/trust.js"></script>
 <script src="/static/portal/ask.js"></script>
 <script src="/static/portal/ai.js"></script>
+<script src="/static/portal/helpdesk.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="/static/portal/simulation.js"></script>
 <script src="/static/portal/learned.js"></script>

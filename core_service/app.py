@@ -371,6 +371,12 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     app.include_router(build_agents_router(get_db=get_db, caller_portal=caller_portal, require_admin=require_admin,
                                            runtime=runtime, pickup_view=listings_router.pickup_view))
 
+    # ------------------------------------------------------------------ Help requests (NGO / restaurant -> host)
+    from . import help as help_requests
+    app.include_router(help_requests.build_router(get_db=get_db, caller_portal=caller_portal,
+                                                  require_admin=require_admin, radius_km=match_radius_km,
+                                                  backup_agent=runtime.get("backup")))
+
     # ------------------------------------------------------------------ public impact totals (landing page)
     from . import impact
     app.include_router(impact.build_router(get_db=get_db))
