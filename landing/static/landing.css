@@ -207,6 +207,10 @@ section{position:relative}
 .cta-panel{background:var(--teal);color:#fff;padding:70px 64px;display:flex;flex-direction:column;justify-content:center}
 .cta-panel h2{color:#fff;font:800 clamp(2.2rem,4.4vw,3.6rem) var(--head);text-transform:uppercase;letter-spacing:.01em}
 .cta-panel p{font:600 1.2rem var(--body);margin:18px 0 30px;max-width:460px}
+.cta-points{list-style:none;margin:0;padding:0;display:grid;gap:14px;max-width:480px}
+.cta-points li{display:flex;gap:12px;align-items:flex-start;font:400 1.05rem/1.5 var(--body)}
+.cta-points .ic{flex:none;font-size:1.4rem;margin-top:1px;color:var(--yellow,#ffd43b)}
+.cta-points b{font-weight:700}
 
 /* footer */
 .foot{background:#ececec;padding:70px 0 0;position:relative;overflow:hidden}

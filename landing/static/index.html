@@ -4,7 +4,7 @@
 <meta name="description" content="Connecting restaurants with NGOs through intelligent food redistribution.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Open+Sans:wght@400;500;600&family=Caveat:wght@700&display=swap">
-<link rel="stylesheet" href="/static/landing.css?v=202611171817">
+<link rel="stylesheet" href="/static/landing.css?v=202612161930">
 </head><body>
 
 <header class="nav" id="nav">
@@ -42,8 +42,8 @@
     <h1 class="reveal d1">Don't waste food.<br><span class="script">Create hope.</span></h1>
     <p class="lead reveal d2">Connecting restaurants with NGOs through intelligent food redistribution. Because every meal saved can make a difference in someone's life.</p>
     <div class="cta-row reveal d3">
-      <a class="btn btn-yellow btn-lg" href="{{RESTAURANT_URL}}">Donate surplus food</a>
-      <a class="btn btn-blue btn-lg" href="{{NGO_URL}}">Find food donations</a>
+      <a class="btn btn-yellow btn-lg" href="#for-restaurants">Donate surplus food</a>
+      <a class="btn btn-blue btn-lg" href="#for-ngos">Find food donations</a>
     </div>
   </div>
   <div class="hero-dots" id="hero-dots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
@@ -99,7 +99,7 @@
   <div class="wrap">
     <h2 class="section-title center reveal">Two sides, one table</h2>
     <div class="join-grid">
-      <article class="role role-r reveal">
+      <article class="role role-r reveal" id="for-restaurants">
         <figure class="role-img"><img loading="lazy" src="https://images.unsplash.com/photo-1600565193348-f74bd3c7ccdf?w=1000&q=75&auto=format&fit=crop" alt="A chef cooking in a restaurant kitchen"><span class="tag">For restaurants</span></figure>
         <div class="role-body">
           <h3>Turn your surplus into someone's meal.</h3>
@@ -114,7 +114,7 @@
           <a class="btn btn-yellow" href="{{RESTAURANT_URL}}">Start donating food</a>
         </div>
       </article>
-      <article class="role role-n reveal d1">
+      <article class="role role-n reveal d1" id="for-ngos">
         <figure class="role-img"><img loading="lazy" src="https://images.unsplash.com/photo-1628717341663-0007b0ee2597?w=1000&q=75&auto=format&fit=crop" alt="Volunteers packing food bags"><span class="tag">For NGOs</span></figure>
         <div class="role-body">
           <h3>Find food. Feed communities. Create impact.</h3>
@@ -257,10 +257,12 @@
   <div class="cta-panel">
     <h2>Will you help<br>end hunger?</h2>
     <p>Your surplus can do more than fill a bin. It can fill a plate tonight.</p>
-    <div class="cta-row">
-      <a class="btn btn-yellow" href="{{RESTAURANT_URL}}">I'm a restaurant</a>
-      <a class="btn btn-white" href="{{NGO_URL}}">I'm an NGO</a>
-    </div>
+    <ul class="cta-points">
+      <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.6"/></svg><span><b>Free to use</b> - no fees for restaurants or NGOs</span></li>
+      <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.6"/></svg><span><b>Checked accounts</b> - every restaurant and NGO is verified first</span></li>
+      <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.6"/></svg><span><b>Safe food</b> - each post has a safe-until time</span></li>
+      <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.6"/></svg><span><b>Live directions and help</b> - GPS map to the pickup and a Help button if plans change</span></li>
+    </ul>
   </div>
 </section>
 </main>
