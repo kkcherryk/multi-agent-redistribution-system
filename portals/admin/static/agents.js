@@ -200,7 +200,7 @@
     const step = () => {
       if (!box.isConnected) return;
       if (document.hidden || !box.offsetParent) { replayTimer = setTimeout(step, 1000); return; }  // paused while not on screen
-      if (i >= list.length) { i = 0; replayTimer = setTimeout(step, 1600); nodes.forEach((n) => n.classList.remove("pulse", "recv")); return; }
+      if (i >= list.length) { i = 0; replayTimer = setTimeout(step, 3000); nodes.forEach((n) => n.classList.remove("pulse", "recv")); return; }
       const [a, b, label] = list[i];
       const info = box._paths[key(a, b)];
       box._ticker.innerHTML = `${example ? '<span class="tk-tag">Example flow</span>' : '<span class="tk-tag live">Live</span>'}<b></b> <span class="arrow">→</span> <b></b><span class="tk-text"></span>`;
@@ -209,15 +209,15 @@
       box._ticker.querySelector(".tk-text").textContent = " · " + label;
       nodes.forEach((n) => n.classList.remove("pulse", "recv"));
       nodes[order.indexOf(a)].classList.add("pulse");
-      const dur = 900;
+      const dur = 1700;
       if (!calm()) {
         info.el.classList.remove("lit"); void info.el.getBBox(); info.el.classList.add("lit");
         flowDot(box, info.el, info.from === a, dur);
-        setTimeout(() => { nodes[order.indexOf(b)].classList.add("recv"); }, dur - 120);
-        setTimeout(() => info.el.classList.remove("lit"), dur + 500);
+        setTimeout(() => { nodes[order.indexOf(b)].classList.add("recv"); }, dur - 200);
+        setTimeout(() => info.el.classList.remove("lit"), dur + 900);
       } else nodes[order.indexOf(b)].classList.add("recv");
       i++;
-      replayTimer = setTimeout(step, dur + 250);
+      replayTimer = setTimeout(step, dur + 900);
     };
     step();
   }

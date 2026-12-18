@@ -560,14 +560,14 @@ button.small{width:auto;margin:0;padding:8px 14px;font-size:.86rem}
 @media (max-width:700px){.agent-net{overflow-x:auto}.net-svg{min-width:680px}.net-ticker{position:sticky;left:14px;max-width:calc(100vw - 110px)}}
 
 /* ===== agent network: always-moving lines and glowing green message pulses ===== */
-.net-edge{stroke-dasharray:5 9;animation:net-flow 2.2s linear infinite}
-.net-edge.live{animation-duration:1.4s}
+.net-edge{stroke-dasharray:5 9;animation:net-flow 3.6s linear infinite}
+.net-edge.live{animation-duration:2.6s}
 .net-edge.lit{stroke:#22c55e!important;stroke-width:4!important;stroke-dasharray:none;filter:drop-shadow(0 0 6px rgba(34,197,94,.85));transition:stroke .2s}
 .net-dot{fill:#22c55e!important;stroke:#eafff1;stroke-width:2}
 .net-dot.tail{stroke:none}
 .net-node.pulse .net-disc{stroke-width:4.5}
 .net-node.recv .net-disc{stroke:#22c55e;filter:drop-shadow(0 0 10px rgba(34,197,94,.75))}
-.net-node.recv .net-halo{fill:#22c55e;animation:net-pulse .9s var(--ease)}
+.net-node.recv .net-halo{fill:#22c55e;animation:net-pulse 1.4s var(--ease)}
 .tk-tag{display:inline-block;margin-right:10px;font:700 .68rem var(--body);letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:#eef2f6;color:#5f6b75}
 .tk-tag.live{background:#dcfce7;color:#15803d}
 .tk-tag.live::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:#22c55e;vertical-align:1px;animation:tk-blink 1.2s ease-in-out infinite}
