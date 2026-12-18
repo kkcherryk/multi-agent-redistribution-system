@@ -160,7 +160,7 @@
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   };
 
-  // --- top of the card: back to the main site, a "server is waking up" notice, Restaurant / NGO tabs
+  // --- top of the card: back to the main site and a "server is waking up" notice
   const top = el("div", { class: "auth-top" });
   const home = el("a", { class: "auth-home", href: onFirebase ? "/" : "#" }, ICON.back + "<span>Back to home</span>");
   if (!onFirebase || kind === "admin") home.hidden = true;
@@ -175,20 +175,6 @@
       : '<i class="wake-spin" aria-hidden="true"></i><span><b>Waking up the server...</b> It sleeps when nobody uses it, so the first sign-in can take up to a minute.</span>';
     const r = notice.querySelector(".wake-retry");
     if (r) r.addEventListener("click", () => location.reload());
-  }
-  if (kind === "restaurant" || kind === "ngo") {
-    const tabs = el("div", { class: "portal-tabs", role: "tablist", "aria-label": "Choose your portal" });
-    [["restaurant", "Restaurant"], ["ngo", "NGO"]].forEach(([k, label]) => {
-      const a = el("a", { role: "tab", class: "portal-tab" + (k === kind ? " on" : ""), "aria-selected": String(k === kind),
-                          href: onFirebase ? "/" + k + "/" : "#" }, `<i class="dot-${k}"></i>${label}`);
-      if (k !== kind) a.addEventListener("click", (e) => {
-        if (!onFirebase) return e.preventDefault();
-        const view = [...views()].find((v) => !v.hidden);
-        if (view && view.dataset.view === "register") { e.preventDefault(); location.href = "/" + k + "/#register"; }
-      });
-      tabs.append(a);
-    });
-    if (onFirebase) top.append(tabs);
   }
   auth.prepend(notice);
   auth.prepend(top);
