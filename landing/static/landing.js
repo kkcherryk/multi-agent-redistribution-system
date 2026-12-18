@@ -153,6 +153,22 @@
 
   $("#year").textContent = new Date().getFullYear();
 
+  // impact: the photo behind the numbers slides slower than the page, so it seems to move inside its frame
+  const impactSec = $("#impact");
+  if (impactSec && !reduce) {
+    let busy = false;
+    const slide = () => {
+      busy = false;
+      const r = impactSec.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) return;
+      const k = (r.top + r.height / 2 - innerHeight / 2) / (innerHeight / 2 + r.height / 2);   // -1 .. 1
+      impactSec.style.setProperty("--py", (k * r.height * 0.3).toFixed(1) + "px");
+    };
+    addEventListener("scroll", () => { if (!busy) { busy = true; requestAnimationFrame(slide); } }, { passive: true });
+    addEventListener("resize", slide);
+    slide();
+  }
+
   // closing: size the big name to the screen width; its letters rise as the footer slides away and uncovers it
   const big = $(".bigname"), word = $(".bigname-word"), foot = $(".foot");
   if (big && word && foot) {

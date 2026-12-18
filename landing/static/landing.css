@@ -318,7 +318,10 @@ section{position:relative}
 @media (max-width:1020px){.stat:nth-child(n+3){border-top:1px solid rgba(255,255,255,.14)}}
 
 /* impact: the whole section sits on a darkened market photo; big numbers count up from 0 */
-.impact{background:linear-gradient(rgba(9,28,46,.80),rgba(9,28,46,.88)),url("https://images.unsplash.com/photo-1488459716781-31db52582fe9?w=1800&q=70&auto=format&fit=crop") center/cover}
+.impact{position:relative;overflow:hidden;isolation:isolate;background:#0d2438}
+.impact::before{content:"";position:absolute;left:0;right:0;top:-35%;bottom:-35%;z-index:-1;pointer-events:none;
+  background:linear-gradient(rgba(9,28,46,.80),rgba(9,28,46,.88)),url("https://images.unsplash.com/photo-1488459716781-31db52582fe9?w=1800&q=70&auto=format&fit=crop") center/cover;
+  transform:translate3d(0,var(--py,0px),0);will-change:transform}
 .impact .section-title{color:#fff}.impact .section-lead{color:rgba(255,255,255,.78)}
 .impact-error{color:rgba(255,255,255,.8)}
 .stats{background:none;box-shadow:none;border-radius:0}
