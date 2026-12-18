@@ -152,4 +152,25 @@
   setInterval(() => { if (!document.hidden) loadImpact(); }, 60000);
 
   $("#year").textContent = new Date().getFullYear();
+
+  // closing: size the big name to the screen width; its letters rise as the footer slides away and uncovers it
+  const big = $(".bigname"), word = $(".bigname-word"), foot = $(".foot");
+  if (big && word && foot) {
+    const fit = () => {
+      word.style.fontSize = "100px";
+      const room = big.clientWidth - parseFloat(getComputedStyle(big).paddingLeft) * 2;
+      const parts = [...word.querySelectorAll(".bw")];
+      const stacked = parts.length > 1 && parts[1].offsetTop > parts[0].offsetTop;   // phones: one word per line
+      const need = stacked ? Math.max(...parts.map((p) => p.offsetWidth)) : word.scrollWidth;
+      word.style.fontSize = Math.max(28, Math.floor((100 * room) / need)) + "px";
+    };
+    const check = () => {
+      const shown = innerHeight - foot.getBoundingClientRect().bottom;   // how much of the name is uncovered
+      big.classList.toggle("in", shown > big.offsetHeight * 0.35);
+    };
+    fit(); check();
+    addEventListener("resize", () => { fit(); check(); });
+    addEventListener("scroll", check, { passive: true });
+    if (document.fonts) document.fonts.ready.then(fit);
+  }
 })();
