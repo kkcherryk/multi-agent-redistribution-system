@@ -67,19 +67,23 @@
   <section id="dashboard" class="hidden">
     <div class="panel"><h2 id="welcome"></h2><dl id="profile"></dl></div>
     <div class="section-tabs" id="admin-tabs">
+      <span class="side-group">Operations</span>
       <button type="button" data-tab="overview" class="active">Overview</button>
-      <button type="button" data-tab="help">Help requests <span id="help-count"></span></button>
-      <button type="button" data-tab="ask">Ask the system</button>
-      <button type="button" data-tab="ai">AI coordinator</button>
       <button type="button" data-tab="map">Live map</button>
-      <button type="button" data-tab="queue">Review queue <span id="queue-count"></span></button>
       <button type="button" data-tab="listings">Food listings</button>
-      <button type="button" data-tab="agents-ai">Agents</button>
+      <button type="button" data-tab="help">Help requests <span id="help-count"></span></button>
+      <button type="button" data-tab="storage">NGO storage</button>
+      <span class="side-group">AI and agents</span>
+      <button type="button" data-tab="agents-ai">Agent network</button>
+      <button type="button" data-tab="ai">AI coordinator</button>
+      <button type="button" data-tab="ask">Ask the system</button>
       <button type="button" data-tab="trust">Trust</button>
       <button type="button" data-tab="simulation">Simulation</button>
-      <button type="button" data-tab="storage">NGO storage</button>
+      <span class="side-group">People</span>
+      <button type="button" data-tab="queue">Review queue <span id="queue-count"></span></button>
       <button type="button" data-tab="agents">NGO agent directory</button>
       <button type="button" data-tab="accounts">All accounts</button>
+      <span class="side-group">System</span>
       <button type="button" data-tab="events">Activity</button>
       <button type="button" data-tab="privacy">Privacy</button>
     </div>
@@ -105,7 +109,8 @@
       <p class="note">An AI agent (LangGraph with a Groq language model) looks at food that is still waiting, decides which
         checks to run, and suggests one action per food. It only reads data, never sees phone numbers or emails, and
         nothing happens until you approve.</p>
-      <p id="ai-state" class="note"></p>
+      <div id="ai-graph" class="ai-graph"></div>
+      <p id="ai-state" class="ai-state"></p>
       <button type="button" id="ai-run" class="primary" style="width:auto">Run AI coordinator</button>
       <div id="ai-msg" class="msg" role="status"></div>
       <div id="ai-list" aria-live="polite"></div></div>
@@ -124,14 +129,30 @@
         <option value="on_hold">On hold (waiting for applicant)</option><option value="verified">Verified</option>
         <option value="declined">Declined</option><option value="applicant">Not submitted</option></select></div>
       <div id="queue"></div></div>
-    <div id="tab-agents-ai" class="panel hidden"><h2>Backend agents</h2>
-      <div class="row" style="justify-content:space-between"><p class="note" style="margin:0">Agents run every 30 seconds. Their decisions are suggestions and escalations; people still accept the food.</p>
-        <button type="button" id="run-agents">Run agents now</button></div>
-      <div id="agents-status" class="grid2" style="margin-top:12px"></div>
-      <div id="learned-box" class="card" style="margin-top:12px"></div>
-      <h3>Food at risk</h3>
-      <div class="table-wrap"><table><thead><tr><th>Updated</th><th>Restaurant</th><th>Food</th><th>Stage</th><th>Why</th><th>Backup requests</th><th>Food status</th></tr></thead><tbody id="escalations"></tbody></table></div>
-      <h3>Agent activity</h3><div id="agent-log"></div></div>
+    <div id="tab-agents-ai" class="hidden agents-page">
+      <div class="panel">
+        <div class="panel-head"><div><h2>Agent network</h2>
+          <p class="note" style="margin:4px 0 0">Every line is a real message between agents, taken from the message log. Agents run every 30 seconds; people still accept the food.</p></div>
+          <div class="row" style="margin:0"><button type="button" id="net-replay" class="small">Replay messages</button>
+            <button type="button" id="run-agents" class="primary small">Run agents now</button></div></div>
+        <div id="agent-net" class="agent-net"></div>
+        <div id="agents-status" class="agent-cards"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Negotiation rounds</h2>
+          <p class="note" style="margin:4px 0 0">How each food was matched (Contract-Net): the logistics agent calls for proposals, NGO agents bid, and the lowest score wins. Score = travel minutes + trust penalty + fairness penalty.</p></div></div>
+        <div class="nego">
+          <div id="nego-list" class="nego-list" role="listbox" aria-label="Food negotiated"></div>
+          <div id="nego-view" class="nego-view"></div>
+        </div>
+      </div>
+      <div id="learned-box" class="panel"></div>
+      <div class="panel"><h2>Food at risk</h2>
+        <div class="table-wrap"><table><thead><tr><th>Updated</th><th>Restaurant</th><th>Food</th><th>Stage</th><th>Why</th><th>Backup requests</th><th>Food status</th></tr></thead><tbody id="escalations"></tbody></table></div></div>
+      <div class="panel"><div class="panel-head"><h2>Message log</h2>
+        <select id="log-filter" style="width:auto;margin:0" aria-label="Show messages from"><option value="">All agents</option></select></div>
+        <div id="agent-log" class="agent-log"></div></div>
+    </div>
     <div id="tab-simulation" class="panel hidden"><h2>Simulation and evaluation</h2>
       <p class="note">Runs a pretend city (not your real data) and compares four ways of choosing a collector. The same seed always gives the same city, food posts and agent behaviour, so every strategy faces exactly the same days.</p>
       <form id="sim-form" class="grid2" onsubmit="return false"></form>

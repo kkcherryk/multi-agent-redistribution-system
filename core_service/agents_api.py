@@ -127,7 +127,7 @@ def build_router(*, get_db, caller_portal, require_admin, runtime: AgentRuntime,
                                 "listing_status": listing.status if listing else None, "backup_requests": reqs})
         messages = [{"id": m.id, "sender": m.sender, "recipient": m.recipient, "topic": m.topic,
                      "listing_id": m.listing_id, "payload": m.payload, "created_at": m.created_at}
-                    for m in db.scalars(select(AgentMessage).order_by(AgentMessage.id.desc()).limit(60))]
+                    for m in db.scalars(select(AgentMessage).order_by(AgentMessage.id.desc()).limit(200))]
         volunteers = len(list(db.scalars(select(BackupVolunteer.agent_id).where(BackupVolunteer.active.is_(True)))))
         return {"agents": runtime.status(), "escalations": escalations, "messages": messages,
                 "backup_volunteers": volunteers}

@@ -17,7 +17,9 @@
     "account.registered": "New account registered", "application.submitted": "Application submitted",
     "application.reviewed": "Application reviewed", "auth.login": "Signed in", "listing.created": "Food posted",
     "listing.assigned": "NGO accepted food", "listing.collected": "Food collected", "listing.delivered": "Food delivered",
-    "auth.password_reset": "Password reset",
+    "auth.password_reset": "Password reset", "food.delivered": "Food delivered",
+    "pickup.collected": "Pickup collected", "pickup.en_route": "NGO on the way", "listing.accepted": "NGO accepted food",
+    "listing.notified": "NGO agents alerted", "availability.changed": "Availability changed",
   };
   const when = (iso) => {
     const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
@@ -27,12 +29,102 @@
     return new Date(iso).toLocaleDateString([], { day: "numeric", month: "short" });
   };
 
+  // ---- charts
+  const SAVED = ["delivered", "stored", "collected"], LOST = ["expired", "disposed", "rejected", "cancelled"];
+  const SERIES = [["Saved", "#1a9e4a", (st) => SAVED.includes(st)], ["In progress", "#2a78c2", (st) => st === "active" || st === "assigned"],
+                  ["Not saved", "#c9d1d9", (st) => LOST.includes(st)]];
+  let trendChart = null;
+  function drawTrend(listings) {
+    const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 13 + i); return d; });
+    const idx = (iso) => { const d = new Date(iso); d.setHours(0, 0, 0, 0); return days.findIndex((x) => +x === +d); };
+    const data = SERIES.map(() => days.map(() => 0));
+    let total = 0;
+    for (const l of listings) {
+      const i = idx(l.created_at);
+      if (i < 0) continue;
+      total++;
+      SERIES.forEach(([, , test], k) => { if (test(l.status)) data[k][i]++; });
+    }
+    $("ov-trend-total").innerHTML = `<b>${total}</b><small>posts</small>`;
+    const labels = days.map((d) => d.toLocaleDateString([], { day: "numeric", month: "short" }));
+    $("ov-trend-table").textContent = labels.map((l, i) => `${l}: ${SERIES.map(([n], k) => `${n} ${data[k][i]}`).join(", ")}`).join("; ");
+    if (!window.Chart) return;
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart($("ov-trend"), {
+      type: "bar",
+      data: { labels, datasets: SERIES.map(([label, color], k) => ({ label, data: data[k], backgroundColor: color, borderRadius: 4,
+        borderSkipped: false, borderColor: "#fff", borderWidth: { top: 2 }, maxBarThickness: 26 })) },
+      options: { responsive: true, maintainAspectRatio: false, animation: { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700 },
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 3, color: "#5f6b75", font: { size: 12 } } },
+                   tooltip: { backgroundColor: "#123c5e", padding: 10, cornerRadius: 10, boxPadding: 4 } },
+        scales: { x: { stacked: true, grid: { display: false }, ticks: { color: "#7b8794", font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 7 } },
+                  y: { stacked: true, beginAtZero: true, ticks: { precision: 0, color: "#7b8794", font: { size: 11 } }, grid: { color: "#eef3f8" }, border: { display: false } } } },
+    });
+  }
+
+  function drawStatus(ui, listings, go) {
+    const box = $("ov-status");
+    box.replaceChildren();
+    const order = ["active", "assigned", "collected", "delivered", "stored", "expired", "rejected", "disposed", "cancelled"];
+    const n = {};
+    listings.forEach((l) => { n[l.status] = (n[l.status] || 0) + 1; });
+    const rows = order.filter((k) => n[k]);
+    if (!rows.length) { box.append(ui.el("p", { class: "empty" }, "No food posted yet.")); return; }
+    const max = Math.max(...rows.map((k) => n[k]));
+    for (const k of rows) {
+      const r = ui.el("button", { type: "button", class: "st-row", title: `${STATUS[k] || k}: ${n[k]}` });
+      r.innerHTML = `<span class="st-name"></span><span class="st-track"><span class="st-fill s-${k}"></span></span><b></b>`;
+      r.querySelector(".st-name").textContent = STATUS[k] || k;
+      r.querySelector(".st-fill").style.width = (100 * n[k] / max) + "%";
+      r.querySelector("b").textContent = n[k];
+      r.addEventListener("click", () => go(k === "assigned" || k === "collected" ? "map" : "listings"));
+      box.append(r);
+    }
+    const saved = listings.filter((l) => SAVED.includes(l.status)).length;
+    const closed = listings.filter((l) => SAVED.includes(l.status) || LOST.includes(l.status)).length;
+    if (closed) box.append(ui.el("p", { class: "st-rate" }, `${Math.round(100 * saved / closed)}% of finished posts were saved`));
+  }
+
+  async function drawHealth(ui) {
+    const box = $("ov-health"), badge = $("ov-health-badge");
+    const [sys, ai] = await Promise.all([ui.api("/agent-system").catch(() => null), ui.api("/ai-coordinator").catch(() => null)]);
+    const LABEL = { logistics: "Logistics agent", backup: "Backup agent", "ngo-agents": "NGO agents", housekeeping: "Housekeeping" };
+    const rows = [["Core and database", sys ? "ok" : "err", sys ? "Responding" : "Not reachable"]];
+    for (const a of (sys ? sys.agents : [])) {
+      const fresh = a.last_tick && Date.now() - new Date(a.last_tick) < 120000;
+      rows.push([LABEL[a.name] || a.name, a.last_error ? "err" : fresh ? "ok" : "warn", a.last_error ? "Error" : a.last_tick ? "Ran " + when(a.last_tick) : "Not run yet"]);
+    }
+    rows.push(["AI coordinator", ai && ai.configured ? "ok" : "warn", ai && ai.configured ? `On · ${ai.model}` : "Off (rules only)"]);
+    if (sys) {
+      const hour = sys.messages.filter((m) => Date.now() - new Date(m.created_at) < 3600000).length;
+      rows.push(["Agent messages", "ok", `${hour} in the last hour`]);
+    }
+    box.replaceChildren();
+    for (const [name, st, note] of rows) {
+      const r = ui.el("div", { class: "hl-row" });
+      r.innerHTML = `<span class="hl-dot ${st}" aria-hidden="true"></span><span class="hl-name"></span><small></small>`;
+      r.querySelector(".hl-name").textContent = name;
+      r.querySelector("small").textContent = note;
+      box.append(r);
+    }
+    const bad = rows.filter((r) => r[1] === "err").length, warn = rows.filter((r) => r[1] === "warn").length;
+    badge.textContent = bad ? "Needs attention" : warn ? "Running, with notes" : "All systems running";
+    badge.className = "health-badge " + (bad ? "err" : warn ? "warn" : "ok");
+  }
+
   async function show(ui, go) {
     const box = $("tab-overview");
     if (!box.dataset.built) {
       box.dataset.built = "1";
       box.innerHTML = `
         <div class="kpis" id="ov-kpis"></div>
+        <div class="ov-charts">
+          <div class="panel ov-trend"><div class="panel-head"><div><h2>Food posted</h2><p class="note" style="margin:2px 0 0">Last 14 days, by outcome</p></div><div id="ov-trend-total" class="ov-big"></div></div>
+            <div class="ov-chart"><canvas id="ov-trend" aria-label="Food posted per day for the last 14 days" role="img"></canvas></div><div id="ov-trend-table" class="sr-only"></div></div>
+          <div class="panel"><div class="panel-head"><h2>Where the food is now</h2></div><div id="ov-status"></div></div>
+          <div class="panel"><div class="panel-head"><h2>System health</h2><span id="ov-health-badge" class="health-badge"></span></div><div id="ov-health"></div></div>
+        </div>
         <div class="ov-grid">
           <div class="panel"><div class="panel-head"><h2>Needs your attention</h2></div><div id="ov-attention"></div></div>
           <div class="panel"><div class="panel-head"><h2>Latest food</h2><button type="button" class="link-btn" data-go="listings">View all ${svg("arrow")}</button></div><div id="ov-food"></div></div>
@@ -46,6 +138,9 @@
         ui.api("/review-queue?status=under_review"), ui.api("/listings"), ui.api("/ngo-directory"),
         ui.api("/accounts"), ui.api("/events?limit=8")]);
     } catch (e) { $("ov-kpis").textContent = e.message; return; }
+    drawTrend(listings);
+    drawStatus(ui, listings, go);
+    drawHealth(ui);
 
     const open = listings.filter((l) => l.status === "active").length;
     const moving = listings.filter((l) => l.status === "assigned" || l.status === "collected").length;
@@ -115,7 +210,7 @@
     for (const ev of events) {
       const li = ui.el("li");
       li.innerHTML = `<span class="tl-dot"></span><span class="ov-row-text"><b></b><small></small></span><time></time>`;
-      li.querySelector("b").textContent = EVENT[ev.type] || ev.type.replace(/[._]/g, " ");
+      li.querySelector("b").textContent = EVENT[ev.type] || (ev.type.split(".").pop().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
       li.querySelector("small").textContent = names[ev.subject_id] || (ev.portal ? ev.portal + " portal" : "");
       li.querySelector("time").textContent = when(ev.created_at);
       ul.append(li);
