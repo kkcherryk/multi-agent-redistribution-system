@@ -352,3 +352,22 @@ h1,h2,h3{text-wrap:balance}p{text-wrap:pretty}
 @media (prefers-reduced-motion:reduce){.wake-spin,.done-badge{animation:none}}
 #auth [hidden]{display:none!important}
 .wake{flex-wrap:nowrap;align-items:flex-start}.wake>span{flex:1;min-width:0}.wake-spin{margin-top:1px}.wake[data-state="down"]{flex-wrap:wrap}
+
+/* ===== drag-and-drop upload box ===== */
+.dropzone{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;margin:10px 0 4px;padding:26px 18px;
+  border:2px dashed #c4d4e3;border-radius:16px;background:#f8fbfe;text-align:center;cursor:pointer;color:var(--muted);
+  transition:border-color .2s,background .2s,transform .2s var(--ease)}
+.dropzone:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 5%,#fff)}
+.dropzone:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent)}
+.dropzone.is-over{border-style:solid;border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,#fff);transform:scale(1.01)}
+.dropzone.is-busy{cursor:progress;opacity:.75}
+.dz-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.dz-icon{width:34px;height:34px;padding:7px;border-radius:50%;background:#fff;color:var(--accent);box-shadow:0 4px 12px -6px rgba(18,60,94,.4);
+  fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;box-sizing:content-box}
+.dropzone.is-busy .dz-icon{animation:dz-bob 1s ease-in-out infinite alternate}
+@keyframes dz-bob{to{transform:translateY(-4px)}}
+.dz-title{font:700 .98rem var(--head);color:var(--ink)}
+.dz-sub{font-size:.84rem}
+.dz-sub u{color:var(--link);text-decoration:none;font-weight:600}
+@media (prefers-reduced-motion:reduce){.dropzone,.dropzone.is-busy .dz-icon{transition:none;animation:none}}
+.dropzone .dz-input{padding:0;border:0;margin:0}.dropzone.is-busy .dz-sub{visibility:hidden}

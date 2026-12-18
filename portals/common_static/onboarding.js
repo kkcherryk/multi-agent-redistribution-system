@@ -257,23 +257,31 @@
         box.append(row);
       }
       if (editable && (docs.length < req.max || req.max === 1)) {
-        const row = ui.el("div", { class: "row" });
-        const accept = req.allowed.join(",");
-        const file = ui.el("input", { type: "file", accept });
-        if (kind === "representative_photo") file.setAttribute("capture", "user");
-        const btn = ui.el("button", { type: "button", class: "small" }, docs.length && req.max === 1 ? "Replace" : "Upload");
+        const left = req.max === 1 ? 1 : req.max - docs.length;
         const m = ui.el("div", { class: "msg" });
-        btn.addEventListener("click", async () => {
-          if (!file.files.length) return fail(m, new Error("Choose a file first."));
-          const fd = new FormData();
-          fd.append("kind", kind);
-          fd.append("file", file.files[0]);
-          btn.disabled = true;
-          try { await ui.api("/documents", { method: "POST", body: fd }); await refresh(); }
-          catch (e) { fail(m, e); btn.disabled = false; }
+        const zone = dropzone({
+          accept: req.allowed, multiple: left > 1, capture: kind === "representative_photo" ? "user" : null,
+          title: docs.length && req.max === 1 ? "Drop a new file to replace it" : "Drag and drop " + (left > 1 ? "files" : "a file") + " here",
+          onFiles: async (files) => {
+            m.textContent = ""; m.className = "msg";
+            files = files.slice(0, left);
+            for (const f of files) {
+              const bad = checkFile(f, req.allowed);
+              if (bad) return fail(m, new Error(bad));
+            }
+            zone.busy(files.length > 1 ? `Uploading ${files.length} files...` : "Uploading " + files[0].name + "...");
+            try {
+              for (const f of files) {
+                const fd = new FormData();
+                fd.append("kind", kind);
+                fd.append("file", f);
+                await ui.api("/documents", { method: "POST", body: fd });
+              }
+              await refresh();
+            } catch (e) { fail(m, e); zone.busy(null); await refresh().catch(() => {}); }
+          },
         });
-        row.append(file, btn);
-        box.append(row, m);
+        box.append(zone, m);
       }
       ds.append(box);
     }
@@ -292,6 +300,41 @@
       });
       sb.append(submit, msg);
     }
+  }
+
+  // ---- drag-and-drop upload box (also opens the file picker on click, Enter or Space)
+  const KIND = { "image/jpeg": "JPG", "image/png": "PNG", "image/webp": "WEBP", "application/pdf": "PDF" };
+  const MAX_BYTES = 5 * 1024 * 1024;
+  function checkFile(f, allowed) {
+    if (allowed && allowed.length && !allowed.includes(f.type))
+      return `"${f.name}" isn't allowed here. Use ${allowed.map((t) => KIND[t] || t).join(", ")}.`;
+    if (f.size > MAX_BYTES) return `"${f.name}" is ${(f.size / 1048576).toFixed(1)} MB. The limit is 5 MB.`;
+    return "";
+  }
+  function dropzone({ accept, multiple, capture, title, onFiles }) {
+    const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;  // phones: no dragging, just tap
+    const zone = ui.el("label", { class: "dropzone", tabindex: "0" });
+    const input = ui.el("input", { type: "file", accept: (accept || []).join(","), class: "dz-input" });
+    if (multiple) input.multiple = true;
+    if (capture) input.setAttribute("capture", capture);
+    zone.innerHTML = `<svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <span class="dz-title"></span><span class="dz-sub">${touch ? "" : "or <u>click to browse</u> &middot; "}${(accept || []).map((t) => KIND[t] || t).join(", ")} &middot; up to 5 MB</span>`;
+    if (touch) title = /replace/i.test(title) ? "Tap to choose a new file" : "Tap to choose " + (multiple ? "files" : "a file");
+    zone.querySelector(".dz-title").textContent = title;
+    zone.prepend(input);
+    const take = (list) => { const files = [...list]; if (files.length && !zone.classList.contains("is-busy")) onFiles(files); };
+    input.addEventListener("change", () => { take(input.files); input.value = ""; });
+    zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+    let depth = 0;
+    zone.addEventListener("dragenter", (e) => { e.preventDefault(); depth++; zone.classList.add("is-over"); });
+    zone.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+    zone.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; zone.classList.remove("is-over"); } });
+    zone.addEventListener("drop", (e) => { e.preventDefault(); depth = 0; zone.classList.remove("is-over"); take(e.dataTransfer.files); });
+    zone.busy = (text) => {
+      zone.classList.toggle("is-busy", !!text);
+      zone.querySelector(".dz-title").textContent = text || title;
+    };
+    return zone;
   }
 
   async function refresh() {

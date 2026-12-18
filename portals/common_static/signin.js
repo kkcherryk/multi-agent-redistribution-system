@@ -130,8 +130,19 @@
         callback: (res) => submit($("login-form"), "login-msg",
           async () => signedIn(await post("/login/google", { credential: res.credential }))),
       });
-      google.accounts.id.renderButton(holder, { type: "standard", theme: "outline", size: "large", text: "continue_with",
-                                                shape: "pill", logo_alignment: "center", width: holder.clientWidth || 320 });
+      // Google sizes its button once, from the box width at that moment; draw it only when the card is
+      // visible (not while hidden or still animating in) and redraw if the width changes, so it is never cut off
+      let drawn = 0;
+      const draw = () => {
+        const w = holder.clientWidth;
+        if (!w || Math.abs(w - drawn) < 8) return;
+        drawn = w;
+        holder.innerHTML = "";
+        google.accounts.id.renderButton(holder, { type: "standard", theme: "outline", size: "large", text: "continue_with",
+                                                  shape: "pill", logo_alignment: "center", width: Math.min(400, w) });
+      };
+      if (window.ResizeObserver) new ResizeObserver(draw).observe(holder);
+      draw();
     };
     s.onerror = () => { holder.hidden = true; };
     document.head.append(s);
