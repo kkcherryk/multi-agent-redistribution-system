@@ -209,3 +209,12 @@
     if (document.fonts) document.fonts.ready.then(fit);
   }
 })();
+
+// back-to-top button: appears after the first screen
+(function () {
+  const b = document.getElementById("to-top");
+  if (!b) return;
+  const on = () => b.classList.toggle("show", scrollY > innerHeight * 0.9);
+  addEventListener("scroll", on, { passive: true }); on();
+  b.addEventListener("click", () => scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+})();
