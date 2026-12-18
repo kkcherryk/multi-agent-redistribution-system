@@ -100,7 +100,12 @@
     const svg = svgEl("svg", { viewBox: "0 0 960 462", class: "net-svg", role: "img",
       "aria-label": "Agent network: restaurant agents, logistics agent, NGO agents, backup agent, AI coordinator and host, with the number of messages between them" });
     box.append(svg);
-    const gEdges = svgEl("g", {}, svg), gDots = svgEl("g", {}, svg), gNodes = svgEl("g", {}, svg);
+    const defs = svgEl("defs", {}, svg);
+    const glow = svgEl("filter", { id: "net-glow", x: "-50%", y: "-50%", width: "200%", height: "200%" }, defs);
+    svgEl("feGaussianBlur", { stdDeviation: 4, result: "b" }, glow);
+    const merge = svgEl("feMerge", {}, glow);
+    svgEl("feMergeNode", { in: "b" }, merge); svgEl("feMergeNode", { in: "SourceGraphic" }, merge);
+    const gEdges = svgEl("g", {}, svg), gDots = svgEl("g", { filter: "url(#net-glow)" }, svg), gNodes = svgEl("g", {}, svg);
     box._paths = {};
     for (const [a, b] of EDGES) {
       const n = counts[key(a, b)] || 0;
@@ -151,44 +156,68 @@
     box.append(ticker);
     box._dots = gDots;
     box._ticker = ticker;
-    ticker.textContent = data.messages.length ? `${data.messages.length} recent messages. Press Replay to watch them flow.` : "No agent messages yet. Post food to start a negotiation round.";
+    ticker.textContent = "Starting...";
   }
 
+  // A food round as it normally flows, shown (and labelled as an example) when there are no recent messages.
+  const FLOW = [
+    ["restaurant", "logistics", "Food posted - start a negotiation round"], ["logistics", "ngo", "Call for proposals"],
+    ["ngo", "logistics", "Bids: travel time and trust"], ["logistics", "ngo", "Recommended #1"],
+    ["logistics", "host", "Round result"], ["ai", "logistics", "AI checks food still waiting"], ["ai", "host", "AI suggestion for you to approve"],
+    ["backup", "logistics", "Food at risk: rank backup collectors"], ["backup", "ngo", "Backup collection offered"], ["backup", "host", "Backup collector asked"],
+  ];
+
+  function flowDot(box, p, forward, dur) {
+    const L = p.getTotalLength(), dots = [];
+    for (let k = 0; k < 5; k++) {  // a bright head with a fading tail
+      const d = svgEl("circle", { r: k ? 5.5 - k : 7, class: "net-dot" + (k ? " tail" : ""), "fill-opacity": k ? 0.55 - k * 0.1 : 1 }, box._dots);
+      dots.push(d);
+    }
+    const t0 = performance.now();
+    const frame = (now) => {
+      const t = Math.min(1, (now - t0) / dur);
+      dots.forEach((d, k) => {
+        const tt = Math.max(0, t - k * 0.045), e = tt < .5 ? 2 * tt * tt : 1 - Math.pow(-2 * tt + 2, 2) / 2;
+        const pt = p.getPointAtLength((forward ? e : 1 - e) * L);
+        d.setAttribute("cx", pt.x); d.setAttribute("cy", pt.y);
+      });
+      if (t < 1 + 0.2) requestAnimationFrame(frame); else dots.forEach((d) => d.remove());
+    };
+    requestAnimationFrame(frame);
+  }
+
+  // plays the real messages (newest 24, oldest first) in a loop; with none, the example flow
   function replay() {
     clearTimeout(replayTimer);
     const box = $("agent-net");
     if (!box._paths || !data) return;
-    const list = data.messages.slice(0, 24).reverse().filter((m) => {
-      const a = nodeOf(m.sender), b = nodeOf(m.recipient);
-      return a && b && a !== b && box._paths[key(a, b)];
-    });
-    if (!list.length) return;
+    const real = data.messages.slice(0, 24).reverse().map((m) => [nodeOf(m.sender), nodeOf(m.recipient), text(m)])
+      .filter(([a, b]) => a && b && a !== b && box._paths[key(a, b)]);
+    const example = !real.length;
+    const list = example ? FLOW : real;
+    const nodes = box.querySelectorAll(".net-node"), order = Object.keys(NODES);
     let i = 0;
     const step = () => {
-      const m = list[i];
-      const a = nodeOf(m.sender), b = nodeOf(m.recipient), info = box._paths[key(a, b)];
-      box._ticker.innerHTML = `<b></b> <span class="arrow">→</span> <b></b><span class="tk-text"></span>`;
+      if (!box.isConnected) return;
+      if (document.hidden || !box.offsetParent) { replayTimer = setTimeout(step, 1000); return; }  // paused while not on screen
+      if (i >= list.length) { i = 0; replayTimer = setTimeout(step, 1600); nodes.forEach((n) => n.classList.remove("pulse", "recv")); return; }
+      const [a, b, label] = list[i];
+      const info = box._paths[key(a, b)];
+      box._ticker.innerHTML = `${example ? '<span class="tk-tag">Example flow</span>' : '<span class="tk-tag live">Live</span>'}<b></b> <span class="arrow">→</span> <b></b><span class="tk-text"></span>`;
       const [s1, s2] = box._ticker.querySelectorAll("b");
       s1.textContent = NODES[a].label; s2.textContent = NODES[b].label;
-      box._ticker.querySelector(".tk-text").textContent = " · " + text(m);
-      box.querySelectorAll(".net-node").forEach((n) => n.classList.remove("pulse"));
-      [a, b].forEach((k) => box.querySelectorAll(".net-node")[Object.keys(NODES).indexOf(k)].classList.add("pulse"));
+      box._ticker.querySelector(".tk-text").textContent = " · " + label;
+      nodes.forEach((n) => n.classList.remove("pulse", "recv"));
+      nodes[order.indexOf(a)].classList.add("pulse");
+      const dur = 900;
       if (!calm()) {
-        const p = info.el, L = p.getTotalLength(), forward = info.from === a;
-        const dot = svgEl("circle", { r: 7, class: "net-dot" }, box._dots);
-        dot.style.fill = NODES[a].c;
-        const t0 = performance.now(), dur = 650;
-        const frame = (now) => {
-          const t = Math.min(1, (now - t0) / dur), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-          const pt = p.getPointAtLength((forward ? e : 1 - e) * L);
-          dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y);
-          if (t < 1) requestAnimationFrame(frame); else dot.remove();
-        };
-        requestAnimationFrame(frame);
-      }
+        info.el.classList.remove("lit"); void info.el.getBBox(); info.el.classList.add("lit");
+        flowDot(box, info.el, info.from === a, dur);
+        setTimeout(() => { nodes[order.indexOf(b)].classList.add("recv"); }, dur - 120);
+        setTimeout(() => info.el.classList.remove("lit"), dur + 500);
+      } else nodes[order.indexOf(b)].classList.add("recv");
       i++;
-      if (i < list.length) replayTimer = setTimeout(step, 750);
-      else replayTimer = setTimeout(() => box.querySelectorAll(".net-node").forEach((n) => n.classList.remove("pulse")), 900);
+      replayTimer = setTimeout(step, dur + 250);
     };
     step();
   }
@@ -394,7 +423,7 @@
         $("net-replay").addEventListener("click", replay);
         $("log-filter").addEventListener("change", drawLog);
       }
-      return load().then(() => setTimeout(replay, 400)).catch((e) => { $("agent-log").textContent = e.message; });
+      return load().then(() => setTimeout(replay, 300)).catch((e) => { $("agent-log").textContent = e.message; });
     },
   };
 })();
