@@ -37,7 +37,7 @@ def build(backend: str) -> None:
         text = text.replace("<head>", f'<head><meta http-equiv="Content-Security-Policy" content="{csp}">')
         (dest / "index.html").write_text(text.replace("</head>", tags + "</head>"), encoding="utf-8")
 
-    page(ROOT / "landing/static", OUT, "landing", "/static/landing.", "/landing.")
+    page(ROOT / "landing/static", OUT, "landing", "/static/", "/")
     for portal, folder in (("admin", "host"), ("restaurant", "restaurant"), ("ngo", "ngo")):
         page(ROOT / f"portals/{portal}/static", OUT / folder, portal, "/static/portal/", f"/{folder}/")
 

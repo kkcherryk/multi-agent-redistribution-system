@@ -153,6 +153,25 @@
 
   $("#year").textContent = new Date().getFullYear();
 
+  // futures: open one card at a time; it moves on by itself every 6 s until someone picks a card
+  const fut = $("#fut");
+  if (fut) {
+    const cards = [...fut.querySelectorAll(".fut-card")];
+    let at = 0, timer = null, paused = false;
+    const open = (i) => {
+      at = (i + cards.length) % cards.length;
+      cards.forEach((c, k) => { c.classList.toggle("on", k === at); c.setAttribute("aria-expanded", String(k === at)); });
+    };
+    const loop = () => { clearInterval(timer); if (!reduce) timer = setInterval(() => { if (!paused && !document.hidden) open(at + 1); }, 6000); };
+    cards.forEach((c, k) => {
+      c.addEventListener("click", () => { open(k); loop(); });
+      c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(k); loop(); } });
+      c.addEventListener("mouseenter", () => { if (matchMedia("(hover: hover)").matches) { open(k); paused = true; } });
+    });
+    fut.addEventListener("mouseleave", () => { paused = false; loop(); });
+    loop();
+  }
+
   // impact: the photo behind the numbers slides slower than the page, so it seems to move inside its frame
   const impactSec = $("#impact");
   if (impactSec && !reduce) {

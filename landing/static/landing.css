@@ -245,6 +245,44 @@ section{position:relative}
 .bigname-line span:nth-child(2){color:var(--green)}
 @media (max-width:700px){.bigname-word .bw{display:table;margin:0 auto}.bigname-word .gap{display:none}}
 
+/* futures: three cards; the open one is in colour with its quote, the others wait in grey */
+.futures{padding:110px 0 100px}
+.futures .section-lead{max-width:720px}
+.fut{display:flex;gap:22px;height:480px;margin-top:46px}
+.fut-card{position:relative;flex:1;min-width:0;border-radius:28px;overflow:hidden;cursor:pointer;background:#111;
+  box-shadow:0 24px 50px -30px rgba(18,60,94,.55);transition:flex .8s var(--ease),box-shadow .4s;outline:none}
+.fut-card.on{flex:2.7;cursor:default}
+.fut-card:focus-visible{box-shadow:0 0 0 4px var(--yellow)}
+.fut-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.05);transform:scale(1.04);
+  transition:filter .8s var(--ease),transform 1.6s var(--ease)}
+.fut-card.on img{filter:none;transform:scale(1)}
+@media (min-width:821px){.fut-card img{left:0;width:100%;transition:filter .8s var(--ease),transform 1.6s var(--ease),left .8s var(--ease),width .8s var(--ease)}
+  .fut-card.on img{left:34%;width:66%}
+  .fut-card.on::after{background:linear-gradient(90deg,#080c12 0%,#080c12 34%,rgba(8,12,18,.55) 44%,transparent 58%)}}
+.fut-card::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,12,18,.96) 0%,rgba(8,12,18,.86) 34%,rgba(8,12,18,.15) 66%,transparent 80%);
+  opacity:0;transition:opacity .6s var(--ease)}
+.fut-card.on::after{opacity:1}
+.fut-text{position:absolute;z-index:1;left:clamp(24px,3vw,44px);bottom:clamp(26px,3vw,44px);width:min(46%,430px);color:#fff;
+  opacity:0;transform:translateY(16px);transition:opacity .5s,transform .5s;pointer-events:none}
+.fut-card.on .fut-text{opacity:1;transform:none;transition:opacity .7s var(--ease) .45s,transform .7s var(--ease) .45s}
+.fut-tag{display:inline-block;font:700 .72rem var(--head);letter-spacing:.14em;text-transform:uppercase;color:#1c2a10;background:var(--yellow);
+  padding:5px 12px;border-radius:999px;margin-bottom:18px}
+.fut-line{margin:0;font:600 clamp(1.2rem,1.8vw,1.6rem)/1.35 var(--head)}
+.fut-who{margin:22px 0 0;padding-top:16px;border-top:1px solid rgba(255,255,255,.18)}
+.fut-who b{display:block;font:700 1.08rem var(--head);color:#fff}
+.fut-who span{display:block;margin-top:2px;color:rgba(255,255,255,.65);font-size:.92rem}
+@media (max-width:820px){
+  .futures{padding:80px 0}
+  .fut{flex-direction:column;height:auto;gap:14px}
+  .fut-card{flex:none;height:96px;transition:height .8s var(--ease)}
+  .fut-card.on{flex:none;height:620px}
+  .fut-card img{transition:filter .8s var(--ease),height .8s var(--ease)}
+  .fut-card.on img{height:44%}
+  .fut-card.on{background:#080c12}
+  .fut-card::after{background:linear-gradient(0deg,#080c12 0%,#080c12 56%,rgba(8,12,18,.5) 60%,transparent 68%)}
+  .fut-text{left:22px;right:22px;bottom:24px;width:auto}
+}
+
 /* motion */
 .reveal,.reveal-row{opacity:0;transform:translateY(34px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
 .reveal.in,.reveal-row.in{opacity:1;transform:none}
@@ -295,6 +333,7 @@ section{position:relative}
 }
 @media (prefers-reduced-motion:reduce){
   .bigname-word .bw span,.bigname-line{transform:none;opacity:1;transition:none}
+  .fut-text{opacity:1;transform:none}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .reveal,.reveal-row,.timeline li{opacity:1;transform:none}.reveal-row .story-img{clip-path:none}
 }
