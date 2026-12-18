@@ -1,0 +1,25 @@
+name: Keep server awake
+# Render's free plan puts the server to sleep after 15 minutes without requests, and waking it takes about a minute.
+# This visits /health every 10 minutes so the server stays awake. It is free: the repository is public, and one
+# always-on free Render service uses about 744 of the 750 free hours a month.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Visit /health (retries while the server wakes up)
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -m 60 -w "%{http_code}" https://food-redistribution-api-ash4.onrender.com/health || true)
+            echo "try $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 15
+          done
+          echo "::warning::The server did not answer /health with 200"
+          exit 1
