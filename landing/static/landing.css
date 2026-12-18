@@ -316,3 +316,21 @@ section{position:relative}
 .s-meals{--c:#fcd535}.s-done{--c:#7ad66f}.s-rest{--c:#ffb35c}.s-ngo{--c:#7fd8ef}
 .stats[aria-busy="true"] .stat b{background:linear-gradient(90deg,rgba(255,255,255,.12) 25%,rgba(255,255,255,.25) 50%,rgba(255,255,255,.12) 75%) 0 0/200% 100%}
 @media (max-width:1020px){.stat:nth-child(n+3){border-top:1px solid rgba(255,255,255,.14)}}
+
+/* impact: the whole section sits on a darkened market photo; big numbers count up from 0 */
+.impact{background:linear-gradient(rgba(9,28,46,.80),rgba(9,28,46,.88)),url("https://images.unsplash.com/photo-1488459716781-31db52582fe9?w=1800&q=70&auto=format&fit=crop") center/cover}
+.impact .section-title{color:#fff}.impact .section-lead{color:rgba(255,255,255,.78)}
+.impact-error{color:rgba(255,255,255,.8)}
+.stats{background:none;box-shadow:none;border-radius:0}
+.stat+.stat{border-left:1px solid rgba(255,255,255,.18)!important}
+.stats::before,.stats::after,.stat::after{display:none}
+.stat{text-align:center;padding:52px 22px 48px;border-left:0!important;border-top:0!important}
+.stat i{display:none}
+.stat b{font:800 clamp(2.4rem,4.6vw,3.8rem)/1 var(--head);color:var(--c);letter-spacing:-.02em;text-shadow:0 4px 18px rgba(0,0,0,.35)}
+.stats:not([aria-busy="true"]) .stat b::after{content:"+";margin-left:.04em}
+.stat span{margin-top:16px;color:#fff;font:700 clamp(.85rem,1.2vw,1rem)/1.35 var(--head);letter-spacing:.06em;text-transform:uppercase}
+.stat-extra{margin-top:6px;color:rgba(255,255,255,.75)}
+.s-meals{--c:#f4a623}.s-done{--c:#fcd535}.s-rest{--c:#7ad66f}.s-ngo{--c:#7fd8ef}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1020px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(odd){border-left:0!important}}
+@media (max-width:600px){.stat{padding:34px 10px 30px}.stat b{font-size:clamp(1.7rem,8.6vw,2.6rem)}.stat span{font-size:.78rem;letter-spacing:.04em}}
