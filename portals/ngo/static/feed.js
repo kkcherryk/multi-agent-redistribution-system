@@ -41,26 +41,27 @@
       if (full) {
         const [mine, stock] = await Promise.all([ui.api("/pickups"), ui.api("/storage"),
                                                  window.FRSPickups.refreshRecipients(ui)]);
-        busy = mine.some((m) => window.FRSPickups.busyStatuses.includes(m.status));  // one pickup at a time
+        busy = mine.some((m) => window.FRSPickups.busyStatuses.includes(m.status));  // delivering: only food on the way
         window.FRSPickups.render(ui, picks, mine, () => load(true), mapLink);
         if (window.FRSStorageRender) window.FRSStorageRender(stock);
       }
       const available = acc.badges && acc.badges.availability && acc.badges.availability.label === "Available";
-      sub.textContent = `Food within ${data.radius_km} km of your NGO, nearest first. ` +
+      sub.textContent = (busy ? "" : `Food within ${data.radius_km} km of your NGO, nearest first. `) +
         (!available ? "You are Unavailable - switch to Available below to accept pickups."
-          : busy ? "Finish your current pickup before accepting another one."
+          : busy ? "You are delivering, so only food within 1 km and about 5 minutes of where you are now is shown - you can take it on the way."
           : "Updates every 15 seconds.");
 
       const fresh = data.listings.filter((x) => x.new).length;
       title.textContent = "Nearby food" + (fresh ? ` (${fresh} new)` : "");
       feed.replaceChildren();
-      if (!data.listings.length) feed.append(ui.el("p", { class: "note" }, "No food waiting nearby right now."));
+      if (!data.listings.length) feed.append(ui.el("p", { class: "note" }, busy ? "No food on your way right now." : "No food waiting nearby right now."));
       for (const it of data.listings) {
         const card = ui.el("div", { class: "listing" });
         card.append(ui.el("img", { src: `/api/listings/${it.id}/photo`, alt: it.food_type }));
         const b = ui.el("div");
         const h = ui.el("h3");
         if (it.new) h.append(ui.el("span", { class: "pill new" }, "NEW"));
+        if (it.on_the_way) h.append(ui.el("span", { class: "pill recommended" }, "On your way"));
         if (it.recommended) h.append(ui.el("span", { class: "pill recommended", title: it.recommended.reason },
           `★ Recommended for you · ~${Math.round(it.recommended.eta_minutes)} min`));
         h.append(`${it.food_type} - ${it.quantity} ${it.unit}`);
@@ -72,7 +73,7 @@
         b.append(meta);
         if (it.description) b.append(ui.el("div", { class: "meta" }, it.description));
         const btn = ui.el("button", { type: "button", class: "primary", style: "width:auto" }, "Accept pickup");
-        btn.disabled = !available || busy;
+        btn.disabled = !available || (busy && !it.on_the_way);
         btn.addEventListener("click", async () => {
           btn.disabled = true;
           try { await ui.api(`/listings/${it.id}/accept`, { method: "POST" }); }

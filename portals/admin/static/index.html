@@ -135,6 +135,7 @@
           <p class="note" style="margin:4px 0 0">Every line is a real message between agents, taken from the message log. Agents run every 30 seconds; people still accept the food.</p></div>
           <div class="row" style="margin:0"><button type="button" id="net-replay" class="small">Replay messages</button>
             <button type="button" id="run-agents" class="primary small">Run agents now</button></div></div>
+        <p class="net-hint">Swipe sideways to see the whole network.</p>
         <div id="agent-net" class="agent-net"></div>
         <div id="agents-status" class="agent-cards"></div>
       </div>
@@ -154,16 +155,16 @@
         <div id="agent-log" class="agent-log"></div></div>
     </div>
     <div id="tab-simulation" class="panel hidden"><h2>Simulation and evaluation</h2>
-      <p class="note">Runs a pretend city (not your real data) and compares four ways of choosing a collector. The same seed always gives the same city, food posts and agent behaviour, so every strategy faces exactly the same days.</p>
-      <form id="sim-form" class="grid2" onsubmit="return false"></form>
-      <div class="row" style="margin-top:12px"><button type="button" id="sim-run" class="primary" style="width:auto;margin-top:0">Run simulation</button>
+      <p class="note">Replays a week of food posts on your real data - your verified restaurants and NGOs at their real locations, how often food is really posted and how long it lasts, who signed up as a backup collector and each NGO's own give-back history - and compares different ways of choosing a collector. Every way faces exactly the same week.</p>
+      <ul id="sim-source" class="sim-source hidden"></ul>
+      <div class="row" style="margin-top:12px"><button type="button" id="sim-run" class="primary" style="width:auto;margin-top:0">Run on real data</button>
         <button type="button" id="sim-csv">Download results (CSV)</button></div>
       <p id="sim-status" class="msg"></p>
       <div id="sim-results" class="hidden">
         <div class="sim-charts"><div><canvas id="sim-chart-0"></canvas></div><div><canvas id="sim-chart-1"></canvas></div>
           <div><canvas id="sim-chart-2"></canvas></div><div><canvas id="sim-chart-3"></canvas></div></div>
         <div class="table-wrap"><table id="sim-table"></table></div>
-        <p class="note">Bold = best value. "±" = spread across cities. Times and distances are averaged over saved food only, so a strategy that rescues harder (farther) food can show longer times. "Our agents (no trust)" is the same as "Our agents" with the trust penalty switched off, to show what trust adds.</p>
+        <p class="note">Bold = best value. "±" = spread across the repeated weeks. Times and distances are averaged over saved food only, so a strategy that rescues harder (farther) food can show longer times. "Our agents (no trust)" is the same as "Our agents" with the trust penalty switched off, to show what trust adds.</p>
       </div></div>
     <div id="tab-trust" class="panel hidden"><h2>Trust scores</h2>
       <p class="note">Decision support only: scores never block anyone automatically. Score = (successes + 1) / (total + 2) &times; 100; a new account starts at 50 with low confidence.</p>

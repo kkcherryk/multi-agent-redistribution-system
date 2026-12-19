@@ -10,7 +10,7 @@ from simulation.learning import (LearnedStrategy, PracticeStrategy, load_policy,
                                  train_and_save, verdict)
 from simulation.scenario import ScenarioConfig, generate
 from simulation.strategies import AgentsStrategy
-from tests.conftest import svc
+from tests.conftest import HOST_EMAIL, HOST_PASSWORD, svc
 from tests.test_listings import post, world  # noqa: F401  (world is a fixture)
 
 SMALL = ScenarioConfig(seed=5, restaurants=10, ngos=8, posts_per_day=20, days=2, runs=1)
@@ -121,6 +121,36 @@ def test_simulation_tab_includes_learned_strategy_once_trained(core_app, world, 
     assert "learned" not in world["host"].post("/api/simulation/run", json=small).json()["summary"]
     write_policy(core_app, tmp_path, HAND_SET_WEIGHTS)
     assert "learned" in world["host"].post("/api/simulation/run", json=small).json()["summary"]
+
+
+def test_simulation_runs_on_the_real_data(world):
+    post(world["rest"], food_type="Dal")
+    r = world["host"].post("/api/simulation/run-real")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["config"]["restaurants"] == 1 and body["config"]["ngos"] == 1
+    assert "ngo_points" not in body["config"] and "restaurant_points" not in body["config"]  # locations stay private
+    assert any("real locations" in note for note in body["source"])
+    assert any("1 food post" in note for note in body["source"])
+    assert body["summary"]["agents"]["metrics"]["food_saved_pct"]["mean"] is not None
+
+
+def test_simulation_on_real_data_needs_verified_accounts(portals):
+    host = portals["admin"]
+    assert host.post("/api/login", json={"email": HOST_EMAIL, "password": HOST_PASSWORD}).status_code == 200
+    r = host.post("/api/simulation/run-real")
+    assert r.status_code == 422 and "verified restaurant" in r.json()["detail"]
+
+
+def test_real_positions_are_used_exactly():
+    cfg = ScenarioConfig(restaurants=1, ngos=2, posts_per_day=2, days=1, runs=1, restaurant_points=[[12.9, 77.6]],
+                         ngo_points=[[12.95, 77.55], [13.0, 77.7]], ngo_giveback=[0.0, 0.5], ngo_backup=[True, False])
+    sc = generate(cfg)
+    assert sc.restaurants[0].pos == (12.9, 77.6)
+    assert [n.base for n in sc.ngos] == [(12.95, 77.55), (13.0, 77.7)]
+    assert [(n.giveback_prob, n.backup_volunteer) for n in sc.ngos] == [(0.0, True), (0.5, False)]
+    with pytest.raises(ValueError):
+        ScenarioConfig(restaurants=2, restaurant_points=[[1, 2]]).validate()
 
 
 # ---- reward rules for breakdowns, backup rescues and wasted food

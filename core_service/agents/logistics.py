@@ -154,8 +154,10 @@ class LogisticsAgent(Agent):
                                                        BackupRequest.status == "accepted")) is not None
         destination, dest_label, dest_kind = (profile.latitude, profile.longitude), f"{profile.ngo_name} storage", "storage"
         if not backup:  # backup collections go to NGO storage; normal ones to the nearest recipient if any
+            from ..fulfilment import MAX_RECIPIENT_KM  # a recipient saved far away is a mistyped place: never route there
             recips = [r for r in db.scalars(select(Recipient).where(Recipient.ngo_id == assignment.agent_id))
-                      if r.latitude is not None and r.longitude is not None]
+                      if r.latitude is not None and r.longitude is not None
+                      and road_km((profile.latitude, profile.longitude), (r.latitude, r.longitude)) <= MAX_RECIPIENT_KM * 1.35]
             if recips:
                 best = min(recips, key=lambda r: road_km(restaurant, (r.latitude, r.longitude)))
                 destination, dest_label, dest_kind = (best.latitude, best.longitude), best.name, "recipient"

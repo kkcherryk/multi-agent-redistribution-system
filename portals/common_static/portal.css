@@ -38,7 +38,11 @@ textarea,select{width:100%;padding:10px;border:1px solid var(--line);border-radi
 .checklist{margin:8px 0 0;padding-left:20px}.checklist li{margin:2px 0}
 .doc-kind{border-top:1px solid var(--line);padding:12px 0}
 .doc-kind h3{font-size:1rem;margin:0 0 6px}
-.doc{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:.9rem}
+.doc{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:.9rem;min-width:0}
+.doc img{flex:none}
+.doc-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.doc-info a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}  /* long camera file names stay on one line inside the card */
+.doc>button{flex:none}
 .doc img{width:48px;height:48px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
 .callout{border-left:4px solid #c4620a;background:var(--bg);padding:10px 12px;border-radius:4px;margin:8px 0}
 .callout.err{border-color:var(--err)}.callout.ok{border-color:var(--ok)}
@@ -210,7 +214,9 @@ body.app .side{display:flex;flex-direction:column;grid-row:1/3;grid-column:1;pos
 #queue-count:not(:empty){min-width:22px;padding:1px 7px;border-radius:999px;background:#fdecc8;color:#8a5300;font-size:.75rem;text-align:center}
 body.app header{grid-column:2;grid-row:1;position:sticky;top:0;z-index:600;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 32px;background:rgba(244,248,252,.92);backdrop-filter:blur(10px);box-shadow:none;border-bottom:1px solid var(--line)}
 body.app header>h1{display:none}
-body.app .top-lead{display:flex;align-items:center;gap:12px;min-width:0}
+body.app .top-lead{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+body.app header>div:last-child{flex:none}
+.top-titles{min-width:0;flex:1}
 .top-title{margin:0;font:700 1.35rem var(--head);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-sub{margin:0;color:var(--muted);font-size:.85rem}
 .top-burger{display:none;width:40px;height:40px;padding:0;place-items:center;border-radius:12px;background:#fff}
@@ -240,10 +246,12 @@ body.app #bell{background:#fff}
   body.app .side{position:fixed;inset:0 auto 0 0;width:270px;z-index:1200;transform:translateX(-105%);transition:transform .3s var(--ease);box-shadow:0 0 40px rgba(0,0,0,.2)}
   body.side-open .side{transform:none}
   body.side-open .side-scrim{display:block;position:fixed;inset:0;background:rgba(15,30,45,.35);z-index:1100}
-  body.app header,body.app main,body.app main:has(.section-tabs){grid-column:1}
+  body.app header,body.app main,body.app main:has(#tab-map:not(.hidden)),body.app main:has(#tab-simulation:not(.hidden)),body.app main:has(.section-tabs){grid-column:1}
   body.app header{padding:10px 16px}
-  body.app main,body.app main:has(.section-tabs){padding:18px 16px 48px}
+  body.app main,body.app main:has(#tab-map:not(.hidden)),body.app main:has(#tab-simulation:not(.hidden)),body.app main:has(.section-tabs){padding:18px 16px 48px}
   .top-burger{display:grid}
+  .top-title{font-size:1.12rem}
+  body.app header>div:last-child{gap:8px}
   .top-sub,.acct-text,.acct-btn>.ic,body.app #home{display:none}
   .acct-btn{padding:3px}
 }
@@ -370,7 +378,10 @@ h1,h2,h3{text-wrap:balance}p{text-wrap:pretty}
 .dz-sub{font-size:.84rem}
 .dz-sub u{color:var(--link);text-decoration:none;font-weight:600}
 @media (prefers-reduced-motion:reduce){.dropzone,.dropzone.is-busy .dz-icon{transition:none;animation:none}}
-.dropzone .dz-input{padding:0;border:0;margin:0}.dropzone.is-busy .dz-sub{visibility:hidden}
+.dropzone .dz-input{padding:0;border:0;margin:0}
+.dropzone.has-file{border-style:solid;border-color:var(--accent);background:#fff}
+.dz-preview{width:120px;height:90px;object-fit:cover;border-radius:12px;box-shadow:0 6px 16px -8px rgba(18,60,94,.45)}
+.dropzone.has-file .dz-title{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dropzone.is-busy .dz-sub{visibility:hidden}
 
 /* ===== host: grouped sidebar ===== */
 .side-nav .side-tabs .side-group{display:block;margin:16px 12px 6px;font:700 .68rem var(--body);letter-spacing:.09em;text-transform:uppercase;color:#98a4af}
@@ -573,3 +584,36 @@ button.small{width:auto;margin:0;padding:8px 14px;font-size:.86rem}
 .tk-tag.live::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:#22c55e;vertical-align:1px;animation:tk-blink 1.2s ease-in-out infinite}
 @keyframes tk-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.net-edge{animation:none}.tk-tag.live::before{animation:none}}
+
+/* ===== simulation: what was taken from the real data ===== */
+.sim-source.hidden{display:none}
+.sim-source{list-style:none;margin:14px 0 0;padding:14px 18px;border-radius:14px;background:#f4f8fc;border:1px solid #e3ecf5;display:grid;gap:6px;font-size:.92rem;color:var(--ink)}
+.sim-source li{position:relative;padding-left:18px}
+.sim-source li::before{content:"";position:absolute;left:2px;top:.55em;width:7px;height:7px;border-radius:50%;background:#1a9e4a}
+.sim-source .sim-source-head{padding-left:0;font-weight:700;color:var(--muted)}
+.sim-source .sim-source-head::before{display:none}
+
+.net-hint{display:none;margin:0 0 10px;font-size:.82rem;color:var(--muted)}
+/* ===== phones: tables become one card per row, every value labelled with its column ===== */
+@media (max-width:700px){
+  main table,main table tbody{display:block;width:100%}
+  main table thead,main table tr.head-row{display:none}
+  main table tr{display:block;margin:0 0 10px;padding:8px 14px;border:1px solid #e3ecf5;border-radius:14px;background:#fff;box-shadow:0 6px 16px -14px rgba(18,60,94,.45)}
+  main table td{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px dashed #edf2f7;white-space:normal;text-align:right;overflow-wrap:anywhere;min-width:0}
+  main table td:last-child{border-bottom:0}
+  main table td::before{content:attr(data-label);flex:none;max-width:46%;text-align:left;color:var(--muted);font-weight:600;font-size:.8rem;text-transform:none;padding-top:1px}
+  main table td[data-label=""]{justify-content:flex-start;text-align:left}
+  main table td[data-label=""]::before{display:none}
+  main table td>*:only-child{max-width:100%}
+  main .table-wrap{overflow:visible}
+  body.app main,body.app main:has(#tab-map:not(.hidden)),body.app main:has(#tab-simulation:not(.hidden)),body.app main:has(.section-tabs){padding-bottom:110px}  /* room above the chat button */
+  .net-hint{display:block}
+}
+
+/* NGO recipients: mark the place on a small map */
+.rp-map{height:230px;margin-top:8px;border-radius:14px;border:1px solid var(--line);overflow:hidden}
+.rp-picker .row{align-items:center;gap:10px;flex-wrap:wrap}
+.rp-row{padding:10px 0;border-top:1px solid var(--line)}
+.rp-row:first-child{border-top:0}
+.rp-row .rp-warn{margin:6px 0}
+.rp-row>button{margin-top:4px}

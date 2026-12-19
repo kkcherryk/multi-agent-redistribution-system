@@ -1,43 +1,12 @@
-// Host portal, Phase 8: run the simulator and compare strategies (charts, table, CSV download).
+// Host portal, Phase 8: run the simulator on the real data and compare strategies (charts, table, CSV download).
 (function () {
   const $ = (id) => document.getElementById(id);
-  const FIELDS = [
-    ["restaurants", "Restaurants", 40, 1], ["ngos", "NGOs", 15, 1], ["posts_per_day", "Food posts per day", 80, 1],
-    ["days", "Days per city", 5, 1], ["runs", "Cities to average over", 3, 1], ["seed", "Seed (same seed = same city)", 1, 1],
-    ["availability", "Agents on duty (%)", 45, 100], ["accept_prob", "Agents say yes (%)", 75, 100],
-    ["flaky_share", "Unreliable NGOs (%)", 25, 100], ["backup_share", "Backup collectors (%)", 20, 100],
-  ];
   const CHARTS = [["food_saved_pct", "Food saved (%)"], ["minutes_to_pickup", "Time to pickup (min)"],
                   ["km_per_100_portions", "km per 100 portions"], ["giveback_rate_pct", "Give-back rate (%)"]];
   const COLORS = ["#8c959f", "#1f6feb", "#1a7f37", "#bf8700"];
   let charts = [];
   let last = null;
   let ui = null;
-
-  function form() {
-    const f = $("sim-form");
-    if (f.dataset.built) return;
-    f.dataset.built = "1";
-    for (const [name, label, value] of FIELDS) {
-      const w = document.createElement("div");
-      const l = document.createElement("label");
-      l.htmlFor = "sim-" + name;
-      l.textContent = label;
-      const i = document.createElement("input");
-      Object.assign(i, { id: "sim-" + name, name, type: "number", value: String(value), min: "0", step: "1" });
-      w.append(l, i);
-      f.append(w);
-    }
-  }
-
-  function settings() {
-    const out = {};
-    for (const [name, , , scale] of FIELDS) {
-      const v = Number($("sim-" + name).value);
-      out[name] = scale === 100 ? v / 100 : Math.round(v);
-    }
-    return out;
-  }
 
   function table(result) {
     const keys = Object.keys(result.metrics);
@@ -94,15 +63,19 @@
   async function run() {
     const btn = $("sim-run");
     btn.disabled = true;
-    $("sim-status").textContent = "Running the simulation… (up to about half a minute)";
+    $("sim-status").textContent = "Reading your data and running the simulation… (up to about a minute)";
     $("sim-status").className = "msg";
     try {
-      last = await ui.api("/simulation/run", { method: "POST", body: JSON.stringify(settings()) });
+      last = await ui.api("/simulation/run-real", { method: "POST" });
+      const src = $("sim-source");
+      src.replaceChildren(ui.el("li", { class: "sim-source-head" }, "Taken from your data:"),
+                          ...(last.source || []).map((t) => ui.el("li", {}, t)));
+      src.classList.remove("hidden");
       $("sim-results").classList.remove("hidden");
       table(last);
       drawCharts(last);
       const c = last.config;
-      $("sim-status").textContent = `Done: ${c.runs} cities × ${c.days} days × ${c.posts_per_day} food posts per day, for each strategy.`;
+      $("sim-status").textContent = `Done: ${c.days} days of food posts, repeated ${c.runs} times, for each way of choosing a collector.`;
       $("sim-status").className = "msg ok";
     } catch (e) {
       $("sim-status").textContent = e.message;
@@ -114,7 +87,6 @@
   window.FRSSimulation = {
     show(helpers) {
       ui = helpers;
-      form();
       const btn = $("sim-run");
       if (!btn.dataset.wired) {
         btn.dataset.wired = "1";
@@ -123,7 +95,7 @@
           if (!last) return;
           const a = document.createElement("a");
           a.href = URL.createObjectURL(new Blob([csv(last)], { type: "text/csv" }));
-          a.download = `simulation_seed${last.config.seed}.csv`;
+          a.download = "simulation_real_data.csv";
           a.click();
           URL.revokeObjectURL(a.href);
         });

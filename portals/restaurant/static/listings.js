@@ -62,7 +62,46 @@
     exp.value = localInput(new Date(Date.now() + 4 * 3600 * 1000));
     field("Description (optional)", ui.el("textarea", { id: "description", name: "description", rows: "2", maxlength: "1000" }), true);
     field("Pickup notes (optional)", ui.el("input", { id: "pickup_notes", name: "pickup_notes", maxlength: "500", placeholder: "e.g. ask for Ramesh at the back door" }), true);
-    field("Food photo", ui.el("input", { id: "photo", name: "photo", type: "file", accept: "image/jpeg,image/png,image/webp", required: "" }), true);
+    // food photo: drag a picture onto the box (or click / tap to choose); it is sent with the form
+    const TYPES = ["image/jpeg", "image/png", "image/webp"], MAX = 5 * 1024 * 1024;
+    const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+    let photo = null, preview = null;
+    const pw = ui.el("div", { style: "grid-column:1/-1" });
+    const pin = ui.el("input", { id: "photo", type: "file", accept: TYPES.join(","), class: "dz-input" });
+    const zone = ui.el("label", { class: "dropzone", for: "photo", tabindex: "0" });
+    const ptitle = touch ? "Tap to choose a food photo" : "Drag and drop a food photo here";
+    const pmsg = ui.el("div", { class: "msg" });
+    const showPhoto = () => {
+      if (preview) URL.revokeObjectURL(preview);
+      preview = photo ? URL.createObjectURL(photo) : null;
+      zone.classList.toggle("has-file", !!photo);
+      zone.innerHTML = photo
+        ? `<img class="dz-preview" alt="Chosen food photo"><span class="dz-title"></span><span class="dz-sub">${touch ? "Tap" : "Drop another photo or click"} to change</span>`
+        : `<svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+           <span class="dz-title"></span><span class="dz-sub">${touch ? "" : "or <u>click to browse</u> &middot; "}JPG, PNG or WebP &middot; up to 5 MB</span>`;
+      zone.querySelector(".dz-title").textContent = photo ? photo.name : ptitle;
+      if (photo) zone.querySelector(".dz-preview").src = preview;
+      zone.prepend(pin);
+    };
+    const takePhoto = (list) => {
+      const file = list && list[0];
+      if (!file) return;
+      pmsg.className = "msg err";
+      if (!TYPES.includes(file.type)) { pmsg.textContent = "Please choose a JPG, PNG or WebP picture."; return; }
+      if (file.size > MAX) { pmsg.textContent = "That photo is larger than 5 MB. Please choose a smaller one."; return; }
+      pmsg.textContent = ""; pmsg.className = "msg";
+      photo = file; showPhoto();
+    };
+    pin.addEventListener("change", () => { takePhoto(pin.files); pin.value = ""; });
+    zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pin.click(); } });
+    let depth = 0;
+    zone.addEventListener("dragenter", (e) => { e.preventDefault(); depth++; zone.classList.add("is-over"); });
+    zone.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+    zone.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; zone.classList.remove("is-over"); } });
+    zone.addEventListener("drop", (e) => { e.preventDefault(); depth = 0; zone.classList.remove("is-over"); takePhoto(e.dataTransfer.files); });
+    showPhoto();
+    pw.append(ui.el("label", { for: "photo" }, "Food photo"), zone, pmsg);
+    f.append(pw);
     const btn = ui.el("button", { type: "submit", class: "primary", style: "grid-column:1/-1" }, "Post food");
     const msg = ui.el("div", { class: "msg", style: "grid-column:1/-1" });
     f.append(btn, msg);
@@ -74,14 +113,15 @@
         prepared_at: new Date(f.prepared_at.value).toISOString(), expires_at: new Date(f.expires_at.value).toISOString(),
         description: f.description.value || null, pickup_notes: f.pickup_notes.value || null,
       };
+      if (!photo) { pmsg.textContent = "Please add a photo of the food."; pmsg.className = "msg err"; zone.focus(); return; }
       const fd = new FormData();
       fd.append("data", JSON.stringify(data));
-      fd.append("photo", f.photo.files[0]);
+      fd.append("photo", photo, photo.name);
       btn.disabled = true;
       try {
         await ui.api("/listings", { method: "POST", body: fd });
         f.food_type.value = f.quantity.value = f.description.value = f.pickup_notes.value = "";
-        f.photo.value = "";
+        photo = null; showPhoto();
         msg.textContent = "Posted. Nearby NGO agents have been alerted.";
         msg.className = "msg ok";
         await loadList();

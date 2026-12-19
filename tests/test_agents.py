@@ -6,7 +6,8 @@ from sqlalchemy.orm import sessionmaker
 
 from core_service.agents.routing import (ROAD_FACTOR, best_order, directions_url, plan_route, road_km,
                                          travel_minutes)
-from core_service.models import BackupRequest, FoodListing, ListingEscalation
+from core_service.models import BackupRequest, FoodListing, ListingEscalation, Recipient
+from sqlalchemy import select
 from shared.geo import haversine_km
 from tests.conftest import svc
 from tests.test_fulfilment import collect
@@ -84,7 +85,7 @@ def test_fairness_penalty_spreads_work(world):
     assert rec_twin["rank"] == 1 and rec_main["rank"] == 2 and "3 pickup(s)" in rec_main["reason"]
 
 
-def test_pickup_route_before_and_after_collection(world):
+def test_pickup_route_before_and_after_collection(world, core_app):
     ngo = world["ngo"]
     lid = post(world["rest"]).json()["id"]
     ngo.post(f"/api/listings/{lid}/accept")
@@ -96,6 +97,11 @@ def test_pickup_route_before_and_after_collection(world):
                                              "latitude": 12.9760, "longitude": 77.6060}).status_code == 201
     r = ngo.get(f"/api/pickups/{lid}/route").json()
     assert r["destination"] == {"name": "Near Home", "kind": "recipient"}
+    with sessionmaker(core_app.state.engine)() as s:  # a recipient saved far away is never routed to
+        rec = s.scalar(select(Recipient).where(Recipient.name == "Near Home"))
+        rec.latitude, rec.longitude = 77.6060, 12.9760
+        s.commit()
+    assert ngo.get(f"/api/pickups/{lid}/route").json()["destination"]["name"] == "Far Home"
     assert r["directions_url"].startswith("https://www.google.com/maps/dir/")
     collect(ngo, lid)
     after = ngo.get(f"/api/pickups/{lid}/route").json()

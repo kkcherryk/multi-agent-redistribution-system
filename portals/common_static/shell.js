@@ -160,5 +160,29 @@
     sync();
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
+  // Phones: tables are shown as one small card per row, so each value needs its column name next to it.
+  function labelTables() {
+    for (const table of document.querySelectorAll("main table")) {
+      const headRow = table.querySelector("thead tr") || [...table.rows].find((r) => r.cells.length && [...r.cells].every((c) => c.tagName === "TH"));
+      if (!headRow) continue;
+      headRow.classList.add("head-row");
+      const names = [...headRow.cells].map((c) => c.textContent.trim());
+      for (const row of table.rows) {
+        if (row === headRow) continue;
+        [...row.cells].forEach((cell, i) => {
+          const name = cell.colSpan > 1 || (row.cells.length === 1 && names.length > 1) ? "" : names[i] || "";
+          if (cell.dataset.label !== name) cell.dataset.label = name;
+        });
+      }
+    }
+  }
+  function watchTables() {
+    let t = null;
+    labelTables();
+    new MutationObserver(() => { clearTimeout(t); t = setTimeout(labelTables, 80); })
+      .observe(document.querySelector("main") || document.body, { childList: true, subtree: true });
+  }
+
+  const start = () => { build(); watchTables(); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

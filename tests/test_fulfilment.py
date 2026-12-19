@@ -197,6 +197,25 @@ def test_delivery_needs_own_recipient_and_receiver_name(world, accepted):
     assert act(ngo, accepted, "deliver", recipient_id=rid, received_by=" ").status_code == 422
 
 
+def test_recipient_place_must_be_near_the_ngo(world, core_app):
+    ngo = world["ngo"]
+    swapped = {**ORPHANAGE, "name": "High", "latitude": 77.61, "longitude": 12.97}  # numbers typed the wrong way round
+    r = ngo.post("/api/recipients", json=swapped)
+    assert r.status_code == 422 and "km from your NGO" in r.json()["detail"]
+    rid = ngo.post("/api/recipients", json=ORPHANAGE).json()["id"]
+    assert ngo.get("/api/recipients").json()[0]["location_ok"] is True
+    # a place saved far away before this check existed is flagged and can be marked again
+    from sqlalchemy.orm import sessionmaker
+    from core_service.models import Recipient
+    with sessionmaker(core_app.state.engine)() as s:
+        s.get(Recipient, rid).latitude = 60.0
+        s.commit()
+    assert ngo.get("/api/recipients").json()[0]["location_ok"] is False
+    assert ngo.put(f"/api/recipients/{rid}/location", json={"latitude": 60.0, "longitude": 10.0}).status_code == 422
+    assert ngo.put(f"/api/recipients/{rid}/location", json={"latitude": 12.971, "longitude": 77.611}).status_code == 200
+    assert ngo.get("/api/recipients").json()[0]["location_ok"] is True
+
+
 def test_recipient_validation(world):
     assert world["ngo"].post("/api/recipients", json={**ORPHANAGE, "kind": "zoo"}).status_code == 422
     assert world["ngo"].post("/api/recipients", json={**ORPHANAGE, "name": ""}).status_code == 422

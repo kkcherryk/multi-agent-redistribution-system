@@ -139,6 +139,9 @@ class CoreClient:
     def add_recipient(self, agent_id: str, body: dict) -> dict:
         return self._request("POST", f"/internal/agents/{agent_id}/recipients", json=body)
 
+    def set_recipient_location(self, agent_id: str, recipient_id: str, body: dict) -> dict:
+        return self._request("PUT", f"/internal/agents/{agent_id}/recipients/{recipient_id}/location", json=body)
+
     def storage(self, agent_id: str) -> list[dict]:
         return self._request("GET", f"/internal/agents/{agent_id}/storage")
 
@@ -229,6 +232,9 @@ class CoreClient:
     # ---- Phase 8: simulation (can take ~30 s, so a longer timeout)
     def run_simulation(self, settings: dict) -> dict:
         return self._request("POST", "/internal/simulation/run", json=settings, timeout=120)
+
+    def run_simulation_real(self) -> dict:
+        return self._request("POST", "/internal/simulation/run-real", timeout=120)
 
     # ---- Phase 9: learned dispatch (training takes ~15-30 s)
     def learned_dispatch(self) -> dict:

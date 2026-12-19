@@ -57,7 +57,9 @@ def rules() -> list[dict]:
         {"title": "Two NGOs accepting the same food", "keys": "two same both lock double accept simultaneously one order",
          "text": "Only one NGO can get a food post. The first Accept changes the food to assigned in one step, the database "
                  "allows one assignment per post, and anyone later is told it has already been taken. An NGO can have "
-                 f"{listings.MAX_ACTIVE_ASSIGNMENTS_PER_AGENT} pickup in progress at a time."},
+                 f"{listings.MAX_ACTIVE_ASSIGNMENTS_PER_AGENT} pickup in progress at a time; while delivering it is alerted "
+                 f"only about food within {listings.ON_THE_WAY_KM:g} km and about {listings.ON_THE_WAY_MINUTES:g} minutes "
+                 f"of where it is now, and may take that one on the way."},
         {"title": "Giving a pickup back", "keys": "give back returned release cancel pickup happens after rule",
          "text": "An NGO can give a pickup back before collecting the food. If the food has not expired it is offered to other "
                  "nearby NGOs again. Each give-back counts as a failure in that NGO's trust score."},

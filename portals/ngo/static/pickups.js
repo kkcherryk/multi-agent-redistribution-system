@@ -15,6 +15,43 @@
     return [w, i];
   }
 
+  // A small map to mark a place: tap the map, drag the pin, or use the phone's current location.
+  function placePicker(ui, start) {
+    const box = ui.el("div", { class: "rp-picker", style: "grid-column:1/-1" });
+    const here = ui.el("button", { type: "button", class: "small" }, "Use my current location");
+    const status = ui.el("span", { class: "note" }, "Tap the map to mark the place, then drag the pin to adjust.");
+    const row = ui.el("div", { class: "row" });
+    row.append(here, status);
+    const mapEl = ui.el("div", { class: "rp-map" });
+    box.append(ui.el("label", {}, "Location on the map (for route planning)"), row, mapEl);
+    let pos = start || null, map = null, marker = null;
+    const set = (ll) => {
+      pos = [Number(ll[0].toFixed(6)), Number(ll[1].toFixed(6))];
+      if (!marker) { marker = L.marker(pos, { draggable: true }).addTo(map); marker.on("dragend", () => { const p = marker.getLatLng(); set([p.lat, p.lng]); }); }
+      else marker.setLatLng(pos);
+      status.textContent = "Place marked.";
+    };
+    const open = () => {
+      if (map || !window.L) return;
+      map = L.map(mapEl, { scrollWheelZoom: false }).setView(pos || [12.9716, 77.5946], pos ? 16 : 12);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+      if (pos) set(pos);
+      map.on("click", (e) => set([e.latlng.lat, e.latlng.lng]));
+      if (!pos && navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => { if (!marker) map.setView([p.coords.latitude, p.coords.longitude], 15); }, () => {});
+      setTimeout(() => map.invalidateSize(), 60);
+    };
+    here.addEventListener("click", () => {
+      open();
+      if (!navigator.geolocation) { status.textContent = "Location is not available here - tap the map instead."; return; }
+      status.textContent = "Getting your location…";
+      navigator.geolocation.getCurrentPosition((p) => { set([p.coords.latitude, p.coords.longitude]); map.setView(pos, 17); },
+        () => { status.textContent = "Couldn't get your location - tap the map instead."; }, { enableHighAccuracy: true, timeout: 15000 });
+    });
+    requestAnimationFrame(() => setTimeout(open, 0));
+    return { el: box, value: () => pos, reset: () => { pos = null; if (marker) { marker.remove(); marker = null; } status.textContent = "Tap the map to mark the place, then drag the pin to adjust."; } };
+  }
+
   function select(ui, options, label) {
     const id = "pk-" + (++uid);
     const s = ui.el("select", { id });
@@ -219,18 +256,18 @@
     const [k1, kind] = select(ui, Object.entries(KIND), "Type");
     const [a1, address] = input(ui, { required: "", maxlength: "300" }, "Address");
     const [p1, phone] = input(ui, { maxlength: "20" }, "Contact phone (optional)");
-    const [la1, rlat] = input(ui, { type: "number", step: "any", min: "-90", max: "90" }, "Latitude (for route planning)");
-    const [lo1, rlon] = input(ui, { type: "number", step: "any", min: "-180", max: "180" }, "Longitude");
+    const picker = placePicker(ui, null);
     a1.style.gridColumn = "1/-1";
     const add = ui.el("button", { type: "submit", class: "primary", style: "grid-column:1/-1" }, "Add recipient");
     const fmsg = ui.el("div", { class: "msg", style: "grid-column:1/-1" });
-    f.append(n1, k1, a1, p1, la1, lo1, add, fmsg);
+    f.append(n1, k1, a1, p1, picker.el, add, fmsg);
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
         await ui.api("/recipients", { method: "POST", body: JSON.stringify({ name: name.value, kind: kind.value, address: address.value, contact_phone: phone.value || null,
-          latitude: rlat.value === "" ? null : Number(rlat.value), longitude: rlon.value === "" ? null : Number(rlon.value) }) });
+          latitude: picker.value() ? picker.value()[0] : null, longitude: picker.value() ? picker.value()[1] : null }) });
         f.reset();
+        picker.reset();
         fmsg.textContent = "Recipient added.";
         fmsg.className = "msg ok";
         await window.FRSFeedReload();
@@ -241,7 +278,32 @@
 
     window.FRSStorageRender = (items) => {
       recList.replaceChildren();
-      for (const r of recipients) recList.append(ui.el("div", { class: "doc" }, `${r.name} - ${KIND[r.kind]} - ${r.address}`));
+      for (const r of recipients) {
+        const row = ui.el("div", { class: "rp-row" });
+        row.append(ui.el("div", {}, `${r.name} - ${KIND[r.kind]} - ${r.address}`));
+        if (!r.location_ok) {  // no place marked, or a place far from the NGO (usually mistyped numbers)
+          row.append(ui.el("p", { class: "msg err rp-warn" }, r.latitude == null
+            ? "No place marked on the map, so routes go to your storage instead."
+            : "Its saved place is far from your NGO, so it is not used for routes. Please mark it again."));
+          const fix = ui.el("button", { type: "button", class: "small" }, "Mark on the map");
+          fix.addEventListener("click", () => {
+            fix.remove();
+            const pk = placePicker(ui, null);
+            const save = ui.el("button", { type: "button", class: "primary small" }, "Save place");
+            const m = ui.el("div", { class: "msg" });
+            save.addEventListener("click", async () => {
+              const v = pk.value();
+              if (!v) { m.textContent = "Tap the map to mark the place first."; m.className = "msg err"; return; }
+              try { await ui.api(`/recipients/${r.id}/location`, { method: "PUT", body: JSON.stringify({ latitude: v[0], longitude: v[1] }) });
+                    await window.FRSFeedReload(); }
+              catch (err) { m.textContent = err.message; m.className = "msg err"; }
+            });
+            row.append(pk.el, save, m);
+          });
+          row.append(fix);
+        }
+        recList.append(row);
+      }
       if (!recipients.length) recList.append(ui.el("p", { class: "note" }, "No recipients yet."));
 
       stock.replaceChildren();

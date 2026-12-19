@@ -18,6 +18,12 @@ from .onboarding import IMAGE_TYPES, MAX_UPLOAD_BYTES, RuleError, _safe_filename
 
 DEFAULT_RADIUS_KM = 5.0
 MAX_ACTIVE_ASSIGNMENTS_PER_AGENT = 1  # ride-hailing style: one pickup at a time
+# ...except food right on the way: while delivering, an agent is alerted about (and may take) food that is
+# within 1 km and about 5 minutes of where they are now. Nothing else reaches them until they finish.
+ON_THE_WAY_KM = 1.0
+ON_THE_WAY_MINUTES = 5.0
+MAX_WITH_ON_THE_WAY = 2
+LIVE_POSITION_FRESH = timedelta(minutes=10)
 MAX_LISTING_HOURS = 72
 MIN_REMAINING_MINUTES = 15  # a listing must leave enough time to collect the food
 PREP_CLOCK_SKEW = timedelta(minutes=5)
@@ -67,15 +73,48 @@ def expire_due(db: Session) -> int:
 
 # ---------------------------------------------------------------- eligibility
 
+def live_position(db: Session, agent_id: str) -> tuple[float, float] | None:
+    """Where the agent is right now (their shared live location), if it is recent."""
+    from .models import AgentLocation
+    loc = db.get(AgentLocation, agent_id)
+    if loc is None or utcnow() - _aware(loc.updated_at) > LIVE_POSITION_FRESH:
+        return None
+    return (loc.latitude, loc.longitude)
+
+
+def on_the_way_km(db: Session, agent_id: str, listing: FoodListing) -> float | None:
+    """Straight-line km from the agent's live position to the food if it is within 1 km and ~5 minutes, else None.
+    Without a recent live position we cannot tell, so the food is not treated as on the way."""
+    from .agents.routing import road_km, travel_minutes
+    here = live_position(db, agent_id)
+    if here is None:
+        return None
+    food = (listing.latitude, listing.longitude)
+    km = haversine_km(here[0], here[1], food[0], food[1])
+    return km if km <= ON_THE_WAY_KM and travel_minutes(road_km(here, food)) <= ON_THE_WAY_MINUTES else None
+
+
+def reach_km(db: Session, agent_id: str, profile: NgoProfile, listing: FoodListing, radius_km: float) -> float | None:
+    """Distance used for this agent and food if the agent may be alerted about it / take it now, else None:
+    a free agent - food within the pickup radius of their NGO; an agent who is delivering - only food on the way."""
+    busy = active_assignment_count(db, agent_id)
+    if busy == 0:
+        d = haversine_km(listing.latitude, listing.longitude, profile.latitude, profile.longitude)
+        return d if d <= radius_km else None
+    if busy < MAX_WITH_ON_THE_WAY:
+        return on_the_way_km(db, agent_id, listing)
+    return None
+
+
 def eligible_agents(db: Session, listing: FoodListing, radius_km: float) -> list[tuple[Account, NgoProfile, float]]:
-    """Verified + available NGO agents within the radius, nearest first, excluding agents already at capacity."""
+    """Verified + available NGO agents who may take this food now (see reach_km), nearest first."""
     rows = db.execute(select(Account, NgoProfile).join(NgoProfile, NgoProfile.account_id == Account.id)
                       .where(Account.role == "ngo", Account.status == AccountStatus.VERIFIED,
                              NgoProfile.available.is_(True))).all()
     out = []
     for account, profile in rows:
-        d = haversine_km(listing.latitude, listing.longitude, profile.latitude, profile.longitude)
-        if d <= radius_km and active_assignment_count(db, account.id) < MAX_ACTIVE_ASSIGNMENTS_PER_AGENT:
+        d = reach_km(db, account.id, profile, listing, radius_km)
+        if d is not None:
             out.append((account, profile, d))
     return sorted(out, key=lambda r: r[2])
 
@@ -158,8 +197,13 @@ def notify_nearby(db: Session, listing: FoodListing, radius_km: float) -> int:
             continue
         db.add(ListingNotification(listing_id=listing.id, agent_id=agent.id, distance_km=round(dist, 3)))
         from .notifications import notify
-        notify(db, agent.id, "food_nearby", f"New food nearby: {listing.food_type}",
-               f"{listing.quantity:g} {listing.unit}, {dist:.1f} km away. Open your feed to accept.", listing.id)
+        if active_assignment_count(db, agent.id):
+            notify(db, agent.id, "food_nearby", f"Food on your way: {listing.food_type}",
+                   f"{listing.quantity:g} {listing.unit}, {dist:.1f} km from where you are now. You can take it "
+                   f"along with your current pickup.", listing.id)
+        else:
+            notify(db, agent.id, "food_nearby", f"New food nearby: {listing.food_type}",
+                   f"{listing.quantity:g} {listing.unit}, {dist:.1f} km away. Open your feed to accept.", listing.id)
         sent += 1
     record_event(db, "listing.notified", subject_id=listing.id, agents=sent, radius_km=radius_km)
     db.flush()
@@ -194,13 +238,19 @@ def feed_for_agent(db: Session, agent: Account, radius_km: float) -> list[dict]:
     recs = {r.listing_id: r for r in db.scalars(select(AgentRecommendation)
                                                 .where(AgentRecommendation.agent_id == agent.id))}
     out = []
+    busy = active_assignment_count(db, agent.id)
     for listing in db.scalars(select(FoodListing).where(FoodListing.status == ListingStatus.ACTIVE)):
-        d = haversine_km(profile.latitude, profile.longitude, listing.latitude, listing.longitude)
-        if d > pickup_radius(db, listing, radius_km):
-            continue
+        if busy:  # while delivering, only food on the way is shown
+            d = on_the_way_km(db, agent.id, listing) if busy < MAX_WITH_ON_THE_WAY else None
+            if d is None:
+                continue
+        else:
+            d = haversine_km(profile.latitude, profile.longitude, listing.latitude, listing.longitude)
+            if d > pickup_radius(db, listing, radius_km):
+                continue
         note = notes.get(listing.id)
         rec = recs.get(listing.id)
-        out.append({**listing_view(db, listing, audience="ngo"), "distance_km": round(d, 2),
+        out.append({**listing_view(db, listing, audience="ngo"), "distance_km": round(d, 2), "on_the_way": bool(busy),
                     "alerted": note is not None, "new": note is not None and note.seen_at is None,
                     "recommended": None if rec is None else {"rank": rec.rank, "eta_minutes": rec.eta_minutes,
                                                              "reason": rec.reason}})
@@ -222,11 +272,15 @@ def accept_listing(db: Session, agent: Account, listing_id: str, radius_km: floa
         raise RuleError("listing not found", 404)
     if listing.status != ListingStatus.ACTIVE:
         raise RuleError("this food has already been taken or is no longer available")
-    dist = haversine_km(profile.latitude, profile.longitude, listing.latitude, listing.longitude)
-    if dist > pickup_radius(db, listing, radius_km):
-        raise RuleError("this listing is outside your pickup area", 403)
     if active_assignment_count(db, agent.id) >= MAX_ACTIVE_ASSIGNMENTS_PER_AGENT:
-        raise RuleError("finish your current pickup before accepting another one")
+        dist = on_the_way_km(db, agent.id, listing) if active_assignment_count(db, agent.id) < MAX_WITH_ON_THE_WAY else None
+        if dist is None:
+            raise RuleError("finish your current pickup before accepting another one - while you are delivering you "
+                            "can only take food within 1 km and about 5 minutes of where you are")
+    else:
+        dist = haversine_km(profile.latitude, profile.longitude, listing.latitude, listing.longitude)
+        if dist > pickup_radius(db, listing, radius_km):
+            raise RuleError("this listing is outside your pickup area", 403)
 
     # Compare-and-set: only one concurrent accept can move the listing out of 'active'.
     claimed = db.execute(update(FoodListing).where(FoodListing.id == listing.id,

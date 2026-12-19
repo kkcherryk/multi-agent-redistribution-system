@@ -31,6 +31,12 @@ class ScenarioConfig:
     breakdown_prob: float = 0.0      # chance the vehicle breaks down on the way to a pickup (0 = off)
     min_shelf_hours: float = 2.0
     max_shelf_hours: float = 8.0
+    # Optional real data (filled in by real_config): exact positions instead of random ones, and each
+    # NGO's own give-back chance and backup opt-in. None = make up a random city as before.
+    restaurant_points: list | None = None
+    ngo_points: list | None = None
+    ngo_giveback: list | None = None
+    ngo_backup: list | None = None
 
     LIMITS = {"restaurants": (1, 200), "ngos": (1, 200), "posts_per_day": (1, 500), "days": (1, 30), "runs": (1, 20)}
 
@@ -47,6 +53,11 @@ class ScenarioConfig:
             raise ValueError("shelf life must satisfy 0.5 <= min <= max <= 72 hours")
         if not 1 <= self.city_radius_km <= 50:
             raise ValueError("city_radius_km must be between 1 and 50")
+        if self.restaurant_points is not None and len(self.restaurant_points) != self.restaurants:
+            raise ValueError("restaurant_points must have one point per restaurant")
+        for name in ("ngo_points", "ngo_giveback", "ngo_backup"):
+            if getattr(self, name) is not None and len(getattr(self, name)) != self.ngos:
+                raise ValueError(f"{name} must have one entry per NGO")
 
     def as_dict(self) -> dict:
         d = asdict(self)
@@ -110,7 +121,8 @@ def _post_minute(rng: random.Random) -> float:
 def generate(config: ScenarioConfig) -> Scenario:
     config.validate()
     rng = random.Random(f"scenario:{config.seed}")
-    restaurants = [SimRestaurant(f"R{i}", _random_point(rng, config.center, config.city_radius_km))
+    restaurants = [SimRestaurant(f"R{i}", tuple(config.restaurant_points[i]) if config.restaurant_points
+                                 else _random_point(rng, config.center, config.city_radius_km))
                    for i in range(config.restaurants)]
     ngos = []
     flaky_count = round(config.ngos * config.flaky_share)
@@ -121,10 +133,15 @@ def generate(config: ScenarioConfig) -> Scenario:
             for block in range(4, 12):  # 8:00 to 24:00
                 if rng.random() < config.availability:
                     blocks.add(day * 12 + block)
+        if config.ngo_points:  # real NGOs: their own place, give-back history and backup opt-in
+            ngos.append(SimNgo(f"N{i}", tuple(config.ngo_points[i]), config.ngo_giveback[i],
+                               backup_volunteer=bool(config.ngo_backup[i]), on_duty_blocks=blocks))
+            continue
         ngos.append(SimNgo(f"N{i}", _random_point(rng, config.center, config.city_radius_km),
                            config.flaky_giveback if i < flaky_count else config.reliable_giveback,
                            backup_volunteer=i >= config.ngos - backup_count, on_duty_blocks=blocks))
-    rng.shuffle(ngos)  # flaky and backup NGOs are spread across the city, not grouped by index
+    if not config.ngo_points:
+        rng.shuffle(ngos)  # flaky and backup NGOs are spread across the city, not grouped by index
     posts = []
     for day in range(config.days):
         for k in range(config.posts_per_day):

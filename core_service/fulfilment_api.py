@@ -36,6 +36,11 @@ class DistributeIn(DeliverIn):
     quantity: float = Field(gt=0, le=10000)
 
 
+class RecipientLocationIn(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
 class RecipientIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     kind: str
@@ -101,11 +106,37 @@ def build_router(*, get_db, caller_portal, require_admin, radius_km: float, pick
         return done(db, listing_id)
 
     # -------------------------------------------------------------- recipients
+    def check_place(db: Session, agent_id: str, lat: float | None, lon: float | None) -> None:
+        """A recipient must be near the NGO: a place far away is almost always mistyped numbers."""
+        if lat is None or lon is None:
+            return
+        km = fulfilment.km_from_ngo(db, agent_id, lat, lon)
+        if km is not None and km > fulfilment.MAX_RECIPIENT_KM:
+            raise HTTPException(status_code=422, detail=f"This place is {km:,.0f} km from your NGO. Please check the "
+                                                        f"pin on the map - recipients must be within "
+                                                        f"{fulfilment.MAX_RECIPIENT_KM:g} km.")
+
     @r.get("/agents/{agent_id}/recipients")
     def recipients(agent_id: str, portal: str = Depends(caller_portal), db: Session = Depends(get_db)):
         agent(db, agent_id, portal)
         q = select(Recipient).where(Recipient.ngo_id == agent_id).order_by(Recipient.name)
-        return [fulfilment.recipient_dict(x) for x in db.scalars(q)]
+        out = []
+        for x in db.scalars(q):
+            km = None if x.latitude is None else fulfilment.km_from_ngo(db, agent_id, x.latitude, x.longitude)
+            out.append({**fulfilment.recipient_dict(x), "location_ok": km is not None and km <= fulfilment.MAX_RECIPIENT_KM})
+        return out
+
+    @r.put("/agents/{agent_id}/recipients/{recipient_id}/location")
+    def recipient_location(agent_id: str, recipient_id: str, body: RecipientLocationIn,
+                           portal: str = Depends(caller_portal), db: Session = Depends(get_db)):
+        agent(db, agent_id, portal)
+        rec = db.get(Recipient, recipient_id)
+        if rec is None or rec.ngo_id != agent_id:
+            raise HTTPException(status_code=404, detail="recipient not found")
+        check_place(db, agent_id, body.latitude, body.longitude)
+        rec.latitude, rec.longitude = body.latitude, body.longitude
+        db.commit()
+        return fulfilment.recipient_dict(rec)
 
     @r.post("/agents/{agent_id}/recipients", status_code=201)
     def add_recipient(agent_id: str, body: RecipientIn, portal: str = Depends(caller_portal),
@@ -113,6 +144,7 @@ def build_router(*, get_db, caller_portal, require_admin, radius_km: float, pick
         agent(db, agent_id, portal)
         if body.kind not in fulfilment.RECIPIENT_KINDS:
             raise HTTPException(status_code=422, detail="unknown recipient type")
+        check_place(db, agent_id, body.latitude, body.longitude)
         rec = Recipient(ngo_id=agent_id, **{k: (v.strip() if isinstance(v, str) else v)
                                             for k, v in body.model_dump().items()})
         db.add(rec)

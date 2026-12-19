@@ -98,6 +98,10 @@ def create_ngo_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     def add_recipient(body: dict, account: dict = Depends(agent)):
         return core.add_recipient(account["id"], body)
 
+    @app.put("/api/recipients/{recipient_id}/location")
+    def set_recipient_location(recipient_id: str, body: dict, account: dict = Depends(agent)):
+        return core.set_recipient_location(account["id"], recipient_id, body)
+
     @app.get("/api/storage")
     def storage(account: dict = Depends(agent)):
         return core.storage(account["id"])

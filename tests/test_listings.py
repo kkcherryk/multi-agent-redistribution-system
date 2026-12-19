@@ -168,6 +168,33 @@ def test_one_active_pickup_per_agent(world):
     assert r.status_code == 409 and "current pickup" in r.json()["detail"]
 
 
+def _titles(client):
+    return [n["title"] for n in client.get("/api/notifications").json()["items"]]
+
+
+def test_delivering_agent_only_hears_about_food_on_the_way(world):
+    ngo = world["ngo"]
+    first = post(world["rest"]).json()["id"]
+    assert ngo.post(f"/api/listings/{first}/accept").status_code == 200
+    # 3 km from the restaurant: new food there is not on the way - no alert, not in the list, cannot take it
+    ngo.put("/api/location", json={"latitude": 12.9757 + 0.027, "longitude": 77.6050})
+    far = post(world["rest"], food_type="Chapati").json()["id"]
+    assert not any("Chapati" in t for t in _titles(ngo))
+    assert ngo.get("/api/feed").json()["listings"] == []
+    r = ngo.post(f"/api/listings/{far}/accept")
+    assert r.status_code == 409 and "1 km" in r.json()["detail"]
+    # standing at the restaurant: new food there is on the way - alerted, listed and can be taken
+    ngo.put("/api/location", json={"latitude": 12.9758, "longitude": 77.6051})
+    near = post(world["rest"], food_type="Idli").json()["id"]
+    assert "Food on your way: Idli" in _titles(ngo)
+    feed = ngo.get("/api/feed").json()["listings"]
+    assert {x["id"] for x in feed} == {far, near} and all(x["on_the_way"] for x in feed)
+    assert ngo.post(f"/api/listings/{near}/accept").status_code == 200
+    # two pickups is the most: nothing more until one is finished
+    assert ngo.get("/api/feed").json()["listings"] == []
+    assert ngo.post(f"/api/listings/{far}/accept").status_code == 409
+
+
 def test_unavailable_or_far_agent_cannot_accept(world):
     listing_id = post(world["rest"]).json()["id"]
     far = world["make_ngo"]("far@example.org", location=MYSURU)

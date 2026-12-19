@@ -103,6 +103,104 @@ def to_csv(result: dict) -> str:
 MAX_TOTAL_POSTS = 6000  # runs x days x posts per day; keeps one request to roughly half a minute
 
 
+REAL_DAYS, REAL_RUNS, REAL_WINDOW_DAYS = 7, 3, 30
+
+
+def real_config(db) -> tuple[ScenarioConfig, list[str]]:
+    """Build a scenario from the live records: the verified restaurants and NGOs at their real places, how
+    often food was really posted (last 30 days), how long it really lasted, which NGOs opted in as backup
+    collectors and each NGO's own give-back history. Returns the config and plain-language notes on what
+    was used. Raises ValueError when there is not enough data yet."""
+    import math
+    from datetime import timedelta
+
+    from sqlalchemy import func, select
+
+    from core_service.models import (Account, AccountStatus, Assignment, BackupVolunteer, Event, FoodListing,
+                                     ListingStatus, NgoProfile, RestaurantProfile, utcnow)
+
+    def verified(model, *cols):
+        return [r for r in db.execute(select(*cols).join(Account, Account.id == model.account_id)
+                                      .where(Account.status == AccountStatus.VERIFIED))
+                if r[-2] is not None and r[-1] is not None]
+
+    rests = verified(RestaurantProfile, RestaurantProfile.latitude, RestaurantProfile.longitude)[:200]
+    ngos = verified(NgoProfile, NgoProfile.account_id, NgoProfile.latitude, NgoProfile.longitude)[:200]
+    if not rests or not ngos:
+        raise ValueError("Not enough real data yet: the simulation needs at least one verified restaurant and "
+                         "one verified NGO with a location.")
+    notes = [f"{len(rests)} verified restaurant{'s' if len(rests) != 1 else ''} and {len(ngos)} verified "
+             f"NGO{'s' if len(ngos) != 1 else ''}, at their real locations"]
+
+    now = utcnow()
+    since = now - timedelta(days=REAL_WINDOW_DAYS)
+    posts = list(db.execute(select(FoodListing.created_at, FoodListing.expires_at).where(FoodListing.created_at >= since)))
+    if posts:
+        first = min(p[0] for p in posts)
+        days = max(1, math.ceil((now - first).total_seconds() / 86400))
+        per_day = max(1, min(250, round(len(posts) / days)))
+        notes.append(f"{per_day} food post{'s' if per_day != 1 else ''} a day ({len(posts)} posts in the last {days} "
+                     f"day{'s' if days != 1 else ''})")
+        shelf = [min(72.0, max(0.5, (e - c).total_seconds() / 3600)) for c, e in posts if e and c]
+        lo, hi = (min(shelf), max(shelf)) if shelf else (2.0, 8.0)
+        notes.append(f"Food lasts {lo:.1f} to {hi:.1f} hours after posting, as in the real posts")
+    else:
+        per_day = max(1, min(250, len(rests)))
+        lo, hi = 2.0, 8.0
+        notes.append(f"No food posted in the last {REAL_WINDOW_DAYS} days, so one post per restaurant a day is assumed")
+
+    backups = set(db.scalars(select(BackupVolunteer.agent_id).where(BackupVolunteer.active.is_(True))))
+    released = dict(db.execute(select(Event.actor_id, func.count()).where(Event.type == "pickup.released")
+                               .group_by(Event.actor_id)).all())
+    finished = dict(db.execute(select(Assignment.agent_id, func.count()).join(FoodListing, FoodListing.id == Assignment.listing_id)
+                               .where(FoodListing.status.in_((ListingStatus.DELIVERED, ListingStatus.STORED)))
+                               .group_by(Assignment.agent_id)).all())
+    defaults = ScenarioConfig()
+    giveback, with_history = [], 0
+    for agent_id, _, _ in ngos:
+        r, f = released.get(agent_id, 0), finished.get(agent_id, 0)
+        if r + f >= 3:  # enough history to trust the NGO's own rate
+            with_history += 1
+            giveback.append(round(min(0.9, r / (r + f)), 3))
+        else:
+            giveback.append(defaults.reliable_giveback)
+    nb = sum(1 for a, _, _ in ngos if a in backups)
+    notes.append(f"{nb} NGO{'s' if nb != 1 else ''} signed up as backup collector{'s' if nb != 1 else ''}")
+    notes.append(f"Give-back rate from each NGO's own history ({with_history} with enough pickups; the others "
+                 f"use a typical {defaults.reliable_giveback:.0%})")
+    notes.append(f"When NGOs are on duty ({defaults.availability:.0%} of the time) and how often they say yes "
+                 f"({defaults.accept_prob:.0%}) are not recorded by the app, so typical values are used")
+
+    points = [(la, lo_) for la, lo_ in rests] + [(la, lo_) for _, la, lo_ in ngos]
+    center = (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
+    cfg = ScenarioConfig(seed=1, restaurants=len(rests), ngos=len(ngos), posts_per_day=per_day, days=REAL_DAYS,
+                         runs=REAL_RUNS, center=center, min_shelf_hours=lo, max_shelf_hours=hi,
+                         restaurant_points=[list(p) for p in rests], ngo_points=[[la, lo_] for _, la, lo_ in ngos],
+                         ngo_giveback=giveback, ngo_backup=[a in backups for a, _, _ in ngos])
+    cfg.validate()
+    return cfg, notes
+
+
+def _isolated(config: ScenarioConfig, strategies) -> dict:
+    """Run compare() in a separate, low-priority process where the system allows it (Linux), so a long run
+    cannot freeze the web server (on the small free server a frozen server is restarted by the host)."""
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+
+    if "fork" not in mp.get_all_start_methods():
+        return compare(config, strategies)
+    with ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("fork"), initializer=_lower_priority) as pool:
+        return pool.submit(compare, config, strategies).result(timeout=110)
+
+
+def _lower_priority() -> None:
+    import os
+    try:
+        os.nice(15)
+    except (AttributeError, OSError):
+        pass
+
+
 def build_router(*, require_admin, get_db, policy_path=None):
     """Host-only API: POST /internal/simulation/run with any ScenarioConfig fields. If a learned dispatcher has
     been trained (Phase 9), it is compared as a fifth strategy."""
@@ -112,7 +210,8 @@ def build_router(*, require_admin, get_db, policy_path=None):
 
     @r.post("/run")
     def run(body: dict, _: str = Depends(require_admin), db=Depends(get_db)):
-        allowed = {f for f in ScenarioConfig.__dataclass_fields__ if f != "center"}
+        allowed = {f for f in ScenarioConfig.__dataclass_fields__
+                   if f not in ("center", "restaurant_points", "ngo_points", "ngo_giveback", "ngo_backup")}
         unknown = set(body) - allowed
         if unknown:
             raise HTTPException(status_code=422, detail=f"unknown setting(s): {', '.join(sorted(unknown))}")
@@ -128,6 +227,23 @@ def build_router(*, require_admin, get_db, policy_path=None):
         from core_service.policies import read_policy
         policy = read_policy(db, policy_path)
         strategies = list(BUILT_IN.values()) + ([LearnedStrategy(policy["weights"])] if policy else [])
-        return compare(cfg, strategies)
+        return _isolated(cfg, strategies)
+
+    @r.post("/run-real")
+    def run_real(_: str = Depends(require_admin), db=Depends(get_db)):
+        """The same comparison, on a city built from the live records (see real_config)."""
+        try:
+            cfg, notes = real_config(db)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        from .learning import LearnedStrategy
+        from core_service.policies import read_policy
+        policy = read_policy(db, policy_path)
+        strategies = list(BUILT_IN.values()) + ([LearnedStrategy(policy["weights"])] if policy else [])
+        result = _isolated(cfg, strategies)
+        result["source"] = notes
+        for k in ("restaurant_points", "ngo_points", "ngo_giveback", "ngo_backup"):
+            result["config"].pop(k, None)  # locations stay on the server
+        return result
 
     return r

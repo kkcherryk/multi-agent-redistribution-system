@@ -248,7 +248,10 @@
         const row = ui.el("div", { class: "doc" });
         if (d.content_type.startsWith("image/")) row.append(ui.el("img", { src: "/api/documents/" + d.id, alt: req.label }));
         const link = ui.el("a", { href: "/api/documents/" + d.id, target: "_blank", rel: "noopener" }, d.filename);
-        row.append(link, ui.el("span", { class: "note" }, Math.ceil(d.size_bytes / 1024) + " KB"));
+        link.title = d.filename;
+        const info = ui.el("div", { class: "doc-info" });
+        info.append(link, ui.el("span", { class: "note" }, Math.ceil(d.size_bytes / 1024) + " KB"));
+        row.append(info);
         if (editable) {
           const del = ui.el("button", { type: "button", class: "small danger" }, "Remove");
           del.addEventListener("click", async () => { await ui.api("/documents/" + d.id, { method: "DELETE" }); await refresh(); });

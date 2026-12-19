@@ -241,6 +241,16 @@ def dispose_stock(db: Session, agent: Account, item_id: str, reason: str) -> Sto
 
 # ---------------------------------------------------------------- views
 
+MAX_RECIPIENT_KM = 50.0  # recipients farther than this from the NGO are treated as a mistyped location
+
+
+def km_from_ngo(db: Session, agent_id: str, lat: float, lon: float) -> float | None:
+    from shared.geo import haversine_km
+    from .models import NgoProfile
+    prof = db.get(NgoProfile, agent_id)
+    return None if prof is None else haversine_km(prof.latitude, prof.longitude, lat, lon)
+
+
 def recipient_dict(r: Recipient) -> dict:
     return {"id": r.id, "name": r.name, "kind": r.kind, "address": r.address, "latitude": r.latitude,
             "longitude": r.longitude, "contact_phone": r.contact_phone}

@@ -26,6 +26,7 @@
 .frs-help .past .t:last-child{border-bottom:0}
 .frs-help .tag{display:inline-block;font-size:.75rem;font-weight:700;border-radius:999px;padding:2px 8px;margin-left:6px}
 body:not(.app) #help-btn{display:none}
+@media (max-width:480px){#help-btn{width:40px;padding:0;justify-content:center;border-radius:50%}#help-btn .help-word{display:none}}
 .frs-help .tag.open{background:#fff4d6;color:#7a5200}.frs-help .tag.resolved{background:#e3f4e8;color:#0f5a27}`;
   const HELP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.3 2.4c-.6.3-.9.7-.9 1.4M12 16.6h.01"/></svg>';
   const RESOLUTION = { find_ngo: "Team is finding another NGO", cancel: "Order cancelled by the team", resolved: "Solved" };
@@ -196,7 +197,8 @@ body:not(.app) #help-btn{display:none}
     }
     const b = h("button", { id: "help-btn", type: "button", "aria-haspopup": "dialog" });
     b.innerHTML = HELP_ICON;
-    b.append(document.createTextNode("Help"));
+    b.append(h("span", { class: "help-word" }, "Help"));
+    b.setAttribute("aria-label", "Help");
     b.addEventListener("click", open);
     right.prepend(b);
   }
