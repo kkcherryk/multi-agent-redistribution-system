@@ -34,6 +34,9 @@ def test_duplicate_email_conflict_across_roles(core):
 
 
 def test_registration_validation(core):
+    for phone in ("1234567", "123-456-789", "+1234567890123456"):
+        assert core.post("/internal/accounts", json=applicant(phone=phone), headers=svc("ngo")).status_code == 422
+
     bad = [applicant(email="not-an-email"), applicant(password="short"), applicant(name=" "),
            applicant(phone="call me"), applicant(password="é" * 40)]  # 80 bytes > bcrypt limit
     for body in bad:

@@ -45,7 +45,7 @@ class RegisterIn(BaseModel):
         if v is None or not v.strip():
             return None
         v = v.strip()
-        if not PHONE_RE.match(v):
+        if not PHONE_RE.fullmatch(v) or not 10 <= sum(ch.isdigit() for ch in v) <= 15:
             raise ValueError("invalid phone number")
         return v
 
