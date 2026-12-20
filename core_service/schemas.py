@@ -134,7 +134,7 @@ class RestaurantProfileIn(_ProfileBase):
 
 class NgoProfileIn(_ProfileBase):
     ngo_name: str = _required_text(120)
-    ngo_registration_id: str = _required_text(60)
+    ngo_registration_id: str = Field(min_length=2, max_length=60, pattern=r"[\p{L}\p{N}]")
     representative_name: str = _required_text(120)
 
 

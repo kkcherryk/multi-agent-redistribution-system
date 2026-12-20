@@ -89,6 +89,13 @@ def test_licence_number_requires_letters_or_digits(portals):
     assert client.put("/api/profile", json=profile).status_code == 422
 
 
+def test_ngo_registration_id_requires_letters_or_digits(portals):
+    client = portals["ngo"]
+    assert client.post("/api/register", json=applicant()).status_code == 201
+    profile = {**NGO_PROFILE, "ngo_registration_id": "---"}
+    assert client.put("/api/profile", json=profile).status_code == 422
+
+
 def test_profile_validation(portals):
     rest = portals["restaurant"]
     rest.post("/api/register", json=applicant())
