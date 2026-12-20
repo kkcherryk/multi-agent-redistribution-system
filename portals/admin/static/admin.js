@@ -50,7 +50,30 @@
       const a = ui.el("a", { href: "/api/documents/" + d.id, target: "_blank", rel: "noopener", title: d.filename });
       if (d.content_type.startsWith("image/")) a.append(ui.el("img", { src: "/api/documents/" + d.id, alt: label }));
       a.append(ui.el("div", {}, label + (d.content_type === "application/pdf" ? " (PDF)" : "")));
-      thumbs.append(a);
+      if (d.kind !== "representative_id") { thumbs.append(a); continue; }
+      // ID expiry: what the AI read, and a way to set or correct it after looking at the picture
+      const box = ui.el("div", { class: "id-exp" });
+      const day = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-GB");
+      const expired = d.expires_on && new Date(d.expires_on + "T23:59:59") < new Date();
+      box.append(a, ui.el("div", { class: "note" + (expired || d.expiry_status === "unreadable" ? " id-exp-bad" : "") }, {
+        found: d.expires_on && `Valid until ${day(d.expires_on)} (read by AI)${expired ? " - EXPIRED" : ""}`,
+        host: d.expires_on && `Valid until ${day(d.expires_on)}${expired ? " - EXPIRED" : ""}`,
+        none: "No expiry date", unreadable: "AI could not read the expiry date - please set it",
+      }[d.expiry_status] || "Expiry date not checked"));
+      const date = ui.el("input", { type: "date", value: d.expires_on || "", "aria-label": "Expiry date" });
+      const saveBtn = ui.el("button", { type: "button", class: "small" }, "Save date");
+      const noneBtn = ui.el("button", { type: "button", class: "small" }, "No expiry");
+      const m = ui.el("div", { class: "msg" });
+      const put = async (body) => {
+        try { await ui.api(`/documents/${d.id}/expiry`, { method: "PUT", body: JSON.stringify(body) }); loadQueue().catch(() => {}); }
+        catch (e) { m.textContent = e.message; m.className = "msg err"; }
+      };
+      saveBtn.addEventListener("click", () => date.value ? put({ expires_on: date.value }) : (m.textContent = "Pick a date first.", m.className = "msg err"));
+      noneBtn.addEventListener("click", () => put({ no_expiry: true }));
+      const r = ui.el("div", { class: "row id-exp-row" });
+      r.append(date, saveBtn, noneBtn);
+      box.append(r, m);
+      thumbs.append(box);
     }
     card.append(thumbs);
     if (item.missing.length) card.append(ui.el("div", { class: "callout err" }, "Missing: " + item.missing.join(", ")));

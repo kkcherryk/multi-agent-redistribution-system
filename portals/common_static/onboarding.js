@@ -162,6 +162,21 @@
       c.append(ui.el("strong", {}, "Message from the host: "), document.createTextNode(latest.note));
       st.append(c);
     }
+    const idc = ob.id_check;  // NGO representative ID expiry (read from the picture)
+    const day = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-GB");
+    if (idc && ob.status === "verified") {
+      const left = idc.days_left;
+      const text = {
+        valid: `Your ID is valid until ${day(idc.expires_on)}. You can upload a new one from a week before it expires.`,
+        no_expiry: "Your ID has no expiry date, so it never needs renewing.",
+        renew: `Your ID expires on ${day(idc.expires_on)} (${left === 0 ? "today" : left === 1 ? "in 1 day" : `in ${left} days`}). Upload a new ID below to keep collecting food.`,
+        expired: `Your ID expired on ${day(idc.expires_on)}. You cannot take pickups until you upload a new ID below.`,
+        waiting: "Your new ID is waiting for the host to check its expiry date.",
+      }[idc.status];
+      if (text) st.append(ui.el("div", { class: "callout" + (idc.status === "expired" ? " err" : "") }, text));
+      if (idc.waiting_for_host && idc.status !== "waiting")
+        st.append(ui.el("p", { class: "note" }, "Your new ID is waiting for the host to check its expiry date."));
+    }
     if (editable) {
       if (ob.missing.length) {
         st.append(ui.el("p", { class: "note" }, "Still needed before you can submit:"));
@@ -251,6 +266,13 @@
         link.title = d.filename;
         const info = ui.el("div", { class: "doc-info" });
         info.append(link, ui.el("span", { class: "note" }, Math.ceil(d.size_bytes / 1024) + " KB"));
+        if (kind === "representative_id" && d.expiry_status) {
+          const exp = d.expires_on ? day(d.expires_on) : null;
+          info.append(ui.el("span", { class: "note" }, {
+            found: exp && `Valid until ${exp} (read from the picture)`, host: exp && `Valid until ${exp}`,
+            none: "No expiry date on this ID", unreadable: "Expiry date waiting for the host to check",
+          }[d.expiry_status] || ""));
+        }
         row.append(info);
         if (editable) {
           const del = ui.el("button", { type: "button", class: "small danger" }, "Remove");
@@ -259,12 +281,13 @@
         }
         box.append(row);
       }
-      if (editable && (docs.length < req.max || req.max === 1)) {
-        const left = req.max === 1 ? 1 : req.max - docs.length;
+      const renew = kind === "representative_id" && idc && idc.can_upload && !editable;
+      if (renew || (editable && (docs.length < req.max || req.max === 1))) {
+        const left = renew ? 1 : req.max === 1 ? 1 : req.max - docs.length;
         const m = ui.el("div", { class: "msg" });
         const zone = dropzone({
           accept: req.allowed, multiple: left > 1, capture: kind === "representative_photo" ? "user" : null,
-          title: docs.length && req.max === 1 ? "Drop a new file to replace it" : "Drag and drop " + (left > 1 ? "files" : "a file") + " here",
+          title: renew ? "Drag and drop your new ID here" : docs.length && req.max === 1 ? "Drop a new file to replace it" : "Drag and drop " + (left > 1 ? "files" : "a file") + " here",
           onFiles: async (files) => {
             m.textContent = ""; m.className = "msg";
             files = files.slice(0, left);
@@ -322,7 +345,7 @@
     if (capture) input.setAttribute("capture", capture);
     zone.innerHTML = `<svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
       <span class="dz-title"></span><span class="dz-sub">${touch ? "" : "or <u>click to browse</u> &middot; "}${(accept || []).map((t) => KIND[t] || t).join(", ")} &middot; up to 5 MB</span>`;
-    if (touch) title = /replace/i.test(title) ? "Tap to choose a new file" : "Tap to choose " + (multiple ? "files" : "a file");
+    if (touch) title = /new ID/.test(title) ? "Tap to choose your new ID" : /replace/i.test(title) ? "Tap to choose a new file" : "Tap to choose " + (multiple ? "files" : "a file");
     zone.querySelector(".dz-title").textContent = title;
     zone.prepend(input);
     const take = (list) => { const files = [...list]; if (files.length && !zone.classList.contains("is-busy")) onFiles(files); };

@@ -1,5 +1,5 @@
 """Ordered, forward-only schema upgrades for local and hosted databases."""
-from sqlalchemy import Column, Integer, MetaData, Table, func, select, text
+from sqlalchemy import Column, Integer, MetaData, Table, func, inspect, select, text
 from sqlalchemy.engine import Connection, Engine
 
 from .models import Base, DispatchPolicy
@@ -17,7 +17,15 @@ def add_dispatch_policy(connection: Connection) -> None:
     DispatchPolicy.__table__.create(connection, checkfirst=True)
 
 
-UPGRADES = (baseline, add_dispatch_policy)
+def add_document_expiry(connection: Connection) -> None:
+    have = {c["name"] for c in inspect(connection).get_columns("documents")}
+    if "expires_on" not in have:
+        connection.execute(text("ALTER TABLE documents ADD COLUMN expires_on DATE"))
+    if "expiry_status" not in have:
+        connection.execute(text("ALTER TABLE documents ADD COLUMN expiry_status VARCHAR(20)"))
+
+
+UPGRADES = (baseline, add_dispatch_policy, add_document_expiry)
 
 
 def migrate(engine: Engine) -> None:

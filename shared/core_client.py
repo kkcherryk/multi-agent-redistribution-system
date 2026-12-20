@@ -93,6 +93,9 @@ class CoreClient:
     def review_queue(self, status: str = "under_review") -> list[dict]:
         return self._request("GET", "/internal/review-queue", params={"status": status})
 
+    def set_document_expiry(self, doc_id: str, body: dict) -> dict:
+        return self._request("PUT", f"/internal/documents/{doc_id}/expiry", json=body)
+
     def review(self, account_id: str, decision: str, note: str | None, reviewer_id: str) -> dict:
         return self._request("POST", f"/internal/accounts/{account_id}/review",
                              json={"decision": decision, "note": note, "reviewer_id": reviewer_id})

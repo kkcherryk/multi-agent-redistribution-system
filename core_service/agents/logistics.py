@@ -180,7 +180,8 @@ class LogisticsAgent(Agent):
                 .join(Account, Account.id == BackupVolunteer.agent_id)
                 .join(NgoProfile, NgoProfile.account_id == BackupVolunteer.agent_id)
                 .where(BackupVolunteer.active.is_(True), Account.status == AccountStatus.VERIFIED)):
-            if agent.id in exclude or listings.active_assignment_count(db, agent.id) >= listings.MAX_ACTIVE_ASSIGNMENTS_PER_AGENT:
+            if agent.id in exclude or listings.active_assignment_count(db, agent.id) >= listings.MAX_ACTIVE_ASSIGNMENTS_PER_AGENT \
+                    or listings.id_check.expired(db, agent.id):
                 continue
             start, _ = agent_position(db, agent.id, profile)
             km = road_km(start, (listing.latitude, listing.longitude))

@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, LargeBinary, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, LargeBinary, UniqueConstraint
 from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -151,6 +151,10 @@ class Document(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     storage_key: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    # Representative IDs only (see id_check.py): the expiry date read from the picture, and how it was found -
+    # "found" (read by the AI), "none" (the ID has no expiry date), "unreadable" (waiting for the host), "host" (set by the host)
+    expires_on: Mapped[date | None] = mapped_column(Date(), nullable=True)
+    expiry_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
 
 class Review(Base):

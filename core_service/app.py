@@ -30,7 +30,7 @@ from .db import make_engine
 from .migrations import migrate
 from .models import Account, AccountStatus, Document, Event, FoodListing, NgoProfile
 from .schemas import (PROFILE_SCHEMAS, AccountOut, AvailabilityIn, CredentialsIn, EventOut, FindIn,
-                      PasswordSetIn, RegisterIn, ReviewIn)
+                      PasswordSetIn, RegisterIn, ReviewIn, ExpiryIn)
 from shared.security import hash_password
 
 # Portals whose users may self-register. Host accounts are created by the project team only (scripts/create_host.py).
@@ -319,6 +319,16 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
         rec = onboarding.review(db, account, decision=body.decision, note=body.note, reviewer_id=body.reviewer_id)
         db.commit()
         return {"review": onboarding.review_dict(rec), "account": account_out(account, ngo_profile_of(db, account))}
+
+    @app.put("/internal/documents/{doc_id}/expiry")
+    def set_document_expiry(doc_id: str, body: ExpiryIn, _: str = Depends(require_admin),
+                            db: Session = Depends(get_db)):
+        doc = db.get(Document, doc_id)
+        if doc is None:
+            raise HTTPException(status_code=404, detail="document not found")
+        onboarding.set_id_expiry(db, doc, body.expires_on, no_expiry=body.no_expiry, reviewer_id=body.reviewer_id)
+        db.commit()
+        return onboarding.document_dict(doc)
 
     @app.get("/internal/ngo-directory")
     def ngo_directory(_: str = Depends(require_admin), db: Session = Depends(get_db)):

@@ -617,3 +617,9 @@ button.small{width:auto;margin:0;padding:8px 14px;font-size:.86rem}
 .rp-row:first-child{border-top:0}
 .rp-row .rp-warn{margin:6px 0}
 .rp-row>button{margin-top:4px}
+
+/* host: ID expiry under the representative ID picture */
+.id-exp{display:flex;flex-direction:column;gap:6px;max-width:260px}
+.id-exp .id-exp-bad{color:var(--danger,#b42318);font-weight:600}
+.id-exp-row{gap:6px;flex-wrap:wrap;align-items:center}
+.id-exp-row input[type=date]{width:auto;flex:1;min-width:140px}

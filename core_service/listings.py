@@ -14,6 +14,7 @@ from . import files
 from .accounts import record_event
 from .models import (Account, AccountStatus, Assignment, FoodListing, ListingNotification, ListingPhoto,
                      ListingStatus, NgoProfile, RestaurantProfile, new_id, utcnow)
+from . import id_check
 from .onboarding import IMAGE_TYPES, MAX_UPLOAD_BYTES, RuleError, _safe_filename, sniff_content_type
 
 DEFAULT_RADIUS_KM = 5.0
@@ -97,6 +98,8 @@ def on_the_way_km(db: Session, agent_id: str, listing: FoodListing) -> float | N
 def reach_km(db: Session, agent_id: str, profile: NgoProfile, listing: FoodListing, radius_km: float) -> float | None:
     """Distance used for this agent and food if the agent may be alerted about it / take it now, else None:
     a free agent - food within the pickup radius of their NGO; an agent who is delivering - only food on the way."""
+    if id_check.expired(db, agent_id):  # no new pickups until a new ID is added
+        return None
     busy = active_assignment_count(db, agent_id)
     if busy == 0:
         d = haversine_km(listing.latitude, listing.longitude, profile.latitude, profile.longitude)
@@ -238,6 +241,8 @@ def feed_for_agent(db: Session, agent: Account, radius_km: float) -> list[dict]:
     recs = {r.listing_id: r for r in db.scalars(select(AgentRecommendation)
                                                 .where(AgentRecommendation.agent_id == agent.id))}
     out = []
+    if id_check.expired(db, agent.id):
+        return out
     busy = active_assignment_count(db, agent.id)
     for listing in db.scalars(select(FoodListing).where(FoodListing.status == ListingStatus.ACTIVE)):
         if busy:  # while delivering, only food on the way is shown
@@ -266,6 +271,9 @@ def accept_listing(db: Session, agent: Account, listing_id: str, radius_km: floa
     profile = require_verified_agent(db, agent)
     if require_available and not profile.available:
         raise RuleError("set yourself as Available before accepting a pickup")
+    st = id_check.state(db, agent)
+    if st and st["status"] == "expired":
+        raise RuleError(id_check.expired_message(st), 403)
     expire_due(db)
     listing = db.get(FoodListing, listing_id)
     if listing is None:

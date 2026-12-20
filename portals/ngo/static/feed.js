@@ -46,7 +46,7 @@
         if (window.FRSStorageRender) window.FRSStorageRender(stock);
       }
       const available = acc.badges && acc.badges.availability && acc.badges.availability.label === "Available";
-      sub.textContent = (busy ? "" : `Food within ${data.radius_km} km of your NGO, nearest first. `) +
+      sub.textContent = data.id_blocked ? "No pickups for now: " + data.id_blocked + "." : (busy ? "" : `Food within ${data.radius_km} km of your NGO, nearest first. `) +
         (!available ? "You are Unavailable - switch to Available below to accept pickups."
           : busy ? "You are delivering, so only food within 1 km and about 5 minutes of where you are now is shown - you can take it on the way."
           : "Updates every 15 seconds.");
@@ -54,7 +54,7 @@
       const fresh = data.listings.filter((x) => x.new).length;
       title.textContent = "Nearby food" + (fresh ? ` (${fresh} new)` : "");
       feed.replaceChildren();
-      if (!data.listings.length) feed.append(ui.el("p", { class: "note" }, busy ? "No food on your way right now." : "No food waiting nearby right now."));
+      if (!data.listings.length && !data.id_blocked) feed.append(ui.el("p", { class: "note" }, busy ? "No food on your way right now." : "No food waiting nearby right now."));
       for (const it of data.listings) {
         const card = ui.el("div", { class: "listing" });
         card.append(ui.el("img", { src: `/api/listings/${it.id}/photo`, alt: it.food_type }));

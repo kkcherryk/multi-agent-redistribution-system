@@ -40,6 +40,8 @@ class NgoAgents(Agent):
             return {"decision": "refuse", "reason": "unavailable"}
         if listings.active_assignment_count(db, agent_id) >= listings.MAX_ACTIVE_ASSIGNMENTS_PER_AGENT:
             return {"decision": "refuse", "reason": "busy with another pickup"}
+        if listings.id_check.expired(db, agent_id):
+            return {"decision": "refuse", "reason": "ID expired"}
         start, origin = agent_position(db, agent_id, profile)
         km = road_km(start, (listing.latitude, listing.longitude))
         if km / 1.35 > self.radius_km:

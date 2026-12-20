@@ -41,7 +41,8 @@ RULES = [
     "An exact restaurant address is shown to NGO agents only for food they are allowed to see (nearby, verified).",
     "Live location is shared only while the agent is available or on a pickup, and stops when they go off duty.",
     "Failed sign-ins record only the email domain, never the full address or the password.",
-    "Uploaded documents are readable only by their owner and the host.",
+    "Uploaded documents are readable only by their owner and the host. The one exception: an NGO "
+    "representative's ID picture is sent to Groq's AI once, only to read its expiry date.",
 ]
 ACTIVE_JOBS = (AssignmentStatus.ACCEPTED, AssignmentStatus.EN_ROUTE, AssignmentStatus.COLLECTED)
 
@@ -68,7 +69,8 @@ class HousekeepingAgent(Agent):
     """Runs the retention rules once an hour."""
 
     name = "housekeeping"
-    description = "Deletes old location trails, notifications, sign-in records and agent messages (retention rules)."
+    description = ("Deletes old location trails, notifications, sign-in records and agent messages (retention rules) "
+                   "and reminds NGOs whose ID expires within a week.")
     EVERY = timedelta(hours=1)
 
     def __init__(self) -> None:
@@ -79,6 +81,8 @@ class HousekeepingAgent(Agent):
     def tick(self, db: Session) -> None:
         if self.last_purge is None or utcnow() - self.last_purge >= self.EVERY:
             self.last_result = purge(db)
+            from .id_check import send_reminders
+            self.last_result["id_reminders"] = send_reminders(db)
             self.last_purge = utcnow()
 
 

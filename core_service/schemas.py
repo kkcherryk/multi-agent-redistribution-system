@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -135,6 +135,12 @@ PROFILE_SCHEMAS = {"restaurant": RestaurantProfileIn, "ngo": NgoProfileIn}
 
 class AvailabilityIn(BaseModel):
     available: bool
+
+
+class ExpiryIn(BaseModel):
+    expires_on: date | None = None
+    no_expiry: bool = False
+    reviewer_id: str | None = None
 
 
 class ReviewIn(BaseModel):

@@ -110,7 +110,8 @@ def candidates(db: Session, listing_id: str) -> list[dict]:
         t = trust.ngo_trust(db, acc.id)
         out.append({"ngo_id": acc.id, "name": acc.display_name, "km_by_road": round(km, 1),
                     "travel_minutes": round(travel_minutes(km)), "available": bool(prof.available), "busy": busy,
-                    "can_accept": bool(prof.available) and not busy and straight <= reach,
+                    "can_accept": bool(prof.available) and not busy and straight <= reach
+                                  and not listings.id_check.expired(db, acc.id),
                     "backup_volunteer": bool(vol and vol.active),
                     "within_backup_limit": bool(vol and vol.active and straight <= vol.max_distance_km),
                     "already_alerted": acc.id in alerted, "already_asked_as_backup": acc.id in asked,

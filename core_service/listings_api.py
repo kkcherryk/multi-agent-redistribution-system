@@ -113,7 +113,9 @@ def build_router(*, get_db, caller_portal, require_admin, upload_dir: Path, radi
         agent = actor(db, agent_id, portal, "ngo")
         rows = listings.feed_for_agent(db, agent, radius_km)
         db.commit()
-        return {"radius_km": radius_km, "listings": rows}
+        st = listings.id_check.state(db, agent)
+        blocked = listings.id_check.expired_message(st) if st and st["status"] == "expired" else None
+        return {"radius_km": radius_km, "listings": rows, "id_blocked": blocked}
 
     @r.post("/listings/{listing_id}/accept")
     def accept(listing_id: str, agent_id: str = Query(...), portal: str = Depends(caller_portal),
