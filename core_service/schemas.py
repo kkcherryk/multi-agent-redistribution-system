@@ -11,6 +11,8 @@ PHONE_RE = re.compile(r"^\+?[0-9][0-9 \-]{6,18}$")
 
 def _normalise_email(value: str) -> str:
     value = value.strip().lower()
+    if value.endswith("@erased.invalid"):
+        raise ValueError("reserved email domain")
     if not EMAIL_RE.match(value) or len(value) > 254:
         raise ValueError("invalid email address")
     return value
