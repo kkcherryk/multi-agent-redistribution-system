@@ -82,6 +82,13 @@ def test_submit_incomplete_is_rejected_with_missing_items(portals):
     assert r.status_code == 422 and "Restaurant photo" in r.json()["detail"]
 
 
+def test_licence_number_requires_letters_or_digits(portals):
+    client = portals["restaurant"]
+    assert client.post("/api/register", json=applicant()).status_code == 201
+    profile = {**RESTAURANT_PROFILE, "licence_number": "---"}
+    assert client.put("/api/profile", json=profile).status_code == 422
+
+
 def test_profile_validation(portals):
     rest = portals["restaurant"]
     rest.post("/api/register", json=applicant())

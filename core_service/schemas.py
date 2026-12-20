@@ -129,7 +129,7 @@ class _ProfileBase(BaseModel):
 class RestaurantProfileIn(_ProfileBase):
     applicant_name: str = _required_text(120)
     restaurant_name: str = _required_text(120)
-    licence_number: str = _required_text(60)
+    licence_number: str = Field(min_length=2, max_length=60, pattern=r"[\p{L}\p{N}]")
 
 
 class NgoProfileIn(_ProfileBase):
