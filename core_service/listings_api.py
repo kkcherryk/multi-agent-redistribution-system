@@ -24,6 +24,7 @@ class ListingIn(BaseModel):
     prepared_at: datetime
     expires_at: datetime
     pickup_notes: str | None = Field(default=None, max_length=500)
+    safety_confirmed: bool = False  # the restaurant confirms the food is safe (listings.SAFETY_DECLARATION)
 
     @field_validator("food_type", "description", "pickup_notes", mode="before")
     @classmethod

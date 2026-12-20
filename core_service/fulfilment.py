@@ -89,6 +89,10 @@ def inspect(db: Session, agent: Account, listing_id: str, *, decision: str, actu
     elif decision == "collect":
         if observed_condition == "spoiled":
             raise RuleError("spoiled food cannot be collected - reject it instead", 422)
+        from .listings import unsafe_words
+        bad = unsafe_words(notes)
+        if bad:
+            raise RuleError(f"your note says \"{bad}\" - unsafe food cannot be collected, reject it instead", 422)
         _not_expired(listing, "collected")
         if actual_quantity is None or actual_quantity <= 0:
             raise RuleError("enter the quantity you actually collected", 422)

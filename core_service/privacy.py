@@ -42,7 +42,8 @@ RULES = [
     "Live location is shared only while the agent is available or on a pickup, and stops when they go off duty.",
     "Failed sign-ins record only the email domain, never the full address or the password.",
     "Uploaded documents are readable only by their owner and the host. The one exception: an NGO "
-    "representative's ID picture is sent to Groq's AI once, only to read its expiry date.",
+    "representative's ID picture is sent to Groq's AI once, only to read its expiry date. Food photos are also "
+    "shown to Groq's AI once, only to check that they show food.",
 ]
 ACTIVE_JOBS = (AssignmentStatus.ACCEPTED, AssignmentStatus.EN_ROUTE, AssignmentStatus.COLLECTED)
 

@@ -101,7 +101,7 @@ def run_story(host, rest, ngo, *, host_email: str, host_password: str, tag: str 
     # --- food posting, matching and agent recommendation (Modules 6, 7, 11, 12)
     now = datetime.now(timezone.utc)
     food = {"food_type": f"Veg biryani {tag}", "description": "Packed in foil trays", "dietary": "veg",
-            "quantity": 40, "unit": "portions", "condition": "fresh",
+            "quantity": 40, "unit": "portions", "condition": "fresh", "safety_confirmed": True,
             "prepared_at": (now - timedelta(hours=1)).isoformat(), "expires_at": (now + timedelta(hours=4)).isoformat(),
             "pickup_notes": "Back door"}
     listing = ok_json(rest.post("/api/listings", data={"data": json.dumps(food)},

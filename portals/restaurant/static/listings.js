@@ -102,6 +102,11 @@
     showPhoto();
     pw.append(ui.el("label", { for: "photo" }, "Food photo"), zone, pmsg);
     f.append(pw);
+    // food safety: the server refuses a post without this confirmation
+    const safe = ui.el("label", { class: "safety-check", style: "grid-column:1/-1" });
+    const safeBox = ui.el("input", { type: "checkbox", id: "safety_confirmed", required: "" });
+    safe.append(safeBox, ui.el("span", {}, "I confirm this food is safe to give: not expired, not partly eaten or served from customers' plates, not spoiled, and not contaminated by chemicals, pests or anything else."));
+    f.append(safe);
     const btn = ui.el("button", { type: "submit", class: "primary", style: "grid-column:1/-1" }, "Post food");
     const msg = ui.el("div", { class: "msg", style: "grid-column:1/-1" });
     f.append(btn, msg);
@@ -112,6 +117,7 @@
         dietary: f.dietary.value, condition: f.condition.value,
         prepared_at: new Date(f.prepared_at.value).toISOString(), expires_at: new Date(f.expires_at.value).toISOString(),
         description: f.description.value || null, pickup_notes: f.pickup_notes.value || null,
+        safety_confirmed: safeBox.checked,
       };
       if (!photo) { pmsg.textContent = "Please add a photo of the food."; pmsg.className = "msg err"; zone.focus(); return; }
       const fd = new FormData();
@@ -121,7 +127,7 @@
       try {
         await ui.api("/listings", { method: "POST", body: fd });
         f.food_type.value = f.quantity.value = f.description.value = f.pickup_notes.value = "";
-        photo = null; showPhoto();
+        photo = null; showPhoto(); safeBox.checked = false;
         msg.textContent = "Posted. Nearby NGO agents have been alerted.";
         msg.className = "msg ok";
         await loadList();

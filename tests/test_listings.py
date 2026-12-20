@@ -23,7 +23,8 @@ def now():
 def listing_data(**over):
     data = {"food_type": "Veg biryani", "description": "Packed in foil trays", "dietary": "veg", "quantity": 40,
             "unit": "portions", "condition": "fresh", "prepared_at": (now() - timedelta(hours=1)).isoformat(),
-            "expires_at": (now() + timedelta(hours=4)).isoformat(), "pickup_notes": "Back door"}
+            "expires_at": (now() + timedelta(hours=4)).isoformat(), "pickup_notes": "Back door",
+            "safety_confirmed": True}
     data.update(over)
     return data
 
@@ -279,3 +280,37 @@ def test_portals_cannot_act_for_other_roles(world, core):
     assert core.get(f"/internal/restaurants/{rest_id}/listings", headers=svc("ngo")).status_code == 403
     assert core.get("/internal/listings", headers=svc("restaurant")).status_code == 403
     assert world["ngo"].post("/api/listings", data={"data": "{}"}).status_code in (404, 405)
+
+
+def test_food_safety_is_enforced_by_the_server(world):
+    r = post(world["rest"], safety_confirmed=False)
+    assert r.status_code == 422 and "confirm the food is safe" in r.json()["detail"]
+    for words in ({"food_type": "Half eaten pizza"}, {"description": "leftovers from plates"},
+                  {"pickup_notes": "slightly stale"}, {"description": "may have pesticide on it"}):
+        r = post(world["rest"], **words)
+        assert r.status_code == 422 and "can never be donated" in r.json()["detail"], words
+    assert post(world["rest"], food_type="Fresh chapati").status_code == 201
+
+
+def test_a_photo_that_is_not_food_is_refused(world, monkeypatch):
+    from core_service import food_photo
+    monkeypatch.setattr(food_photo, "reader", lambda data, ctype: "not_food")
+    r = post(world["rest"])
+    assert r.status_code == 422 and "doesn't look like food" in r.json()["detail"]
+    monkeypatch.setattr(food_photo, "reader", lambda data, ctype: None)  # AI could not check: allowed
+    assert post(world["rest"]).status_code == 201
+    monkeypatch.setattr(food_photo, "reader", lambda data, ctype: "food")
+    assert post(world["rest"]).status_code == 201
+
+
+@pytest.mark.parametrize("reply,result", [('{"is_food": true}', "food"), ('```json\n{"is_food": false}\n```', "not_food"),
+                                          ("no idea", None), ('{"is_food": "maybe"}', None)])
+def test_food_photo_answers(reply, result):
+    from core_service import food_photo
+    assert food_photo.parse_answer(reply) == result
+
+
+def test_food_photo_check_is_off_without_a_key(monkeypatch):
+    from core_service import food_photo
+    monkeypatch.delenv("FRS_GROQ_API_KEY", raising=False)
+    assert food_photo.check_photo(b"x", "image/png") is None

@@ -1,6 +1,8 @@
 """Food listings, nearby-agent notification and collector claims (spec Modules 6 and 7, basic matching)."""
 from __future__ import annotations
 
+import re
+
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -14,7 +16,7 @@ from . import files
 from .accounts import record_event
 from .models import (Account, AccountStatus, Assignment, FoodListing, ListingNotification, ListingPhoto,
                      ListingStatus, NgoProfile, RestaurantProfile, new_id, utcnow)
-from . import id_check
+from . import food_photo, id_check
 from .onboarding import IMAGE_TYPES, MAX_UPLOAD_BYTES, RuleError, _safe_filename, sniff_content_type
 
 DEFAULT_RADIUS_KM = 5.0
@@ -32,6 +34,20 @@ PREP_CLOCK_SKEW = timedelta(minutes=5)
 DIETARY = ("veg", "non_veg", "mixed")
 UNITS = ("portions", "kg")
 CONDITIONS = ("fresh", "good", "fair")
+# Food that must never be posted or collected, whatever anyone (or any AI) says. The restaurant has to confirm
+# each post is safe, and these words in a post are refused outright.
+SAFETY_DECLARATION = ("not expired, not partly eaten or served from customers' plates, not spoiled, and not "
+                      "contaminated by chemicals, pests or anything else")
+UNSAFE_WORDS = re.compile(
+    r"half[- ]?eaten|partly eaten|partially (eaten|consumed)|already eaten|bitten|plate (waste|leftovers?)|"
+    r"leftovers? (from|off) (the )?plates?|from customers'? plates|spoil|rott?en|stale|mou?ldy?\b|fungus|"
+    r"contaminat|chemical|pesticide|insects?\b|cockroach|worms?\b|expired|smells? bad|bad smell|gone bad|"
+    r"food poison", re.I)
+
+
+def unsafe_words(*texts: str | None) -> str | None:
+    m = UNSAFE_WORDS.search(" ".join(t for t in texts if t))
+    return m.group(0) if m else None
 
 
 def _aware(dt: datetime) -> datetime:
@@ -167,6 +183,13 @@ def create_listing(db: Session, restaurant: Account, data: dict, photo: tuple[st
     if expires > now + timedelta(hours=MAX_LISTING_HOURS):
         raise RuleError(f"expiry cannot be more than {MAX_LISTING_HOURS} hours from now", 422)
 
+    if not data.get("safety_confirmed"):
+        raise RuleError("confirm the food is safe to give: " + SAFETY_DECLARATION, 422)
+    bad = unsafe_words(data.get("food_type"), data.get("description"), data.get("pickup_notes"))
+    if bad:
+        raise RuleError(f"This post mentions \"{bad}\" - food that is expired, partly eaten, spoiled or contaminated "
+                        "can never be donated", 422)
+
     filename, blob = photo
     if not blob:
         raise RuleError("a food photo is required", 422)
@@ -175,10 +198,13 @@ def create_listing(db: Session, restaurant: Account, data: dict, photo: tuple[st
     ctype = sniff_content_type(blob)
     if ctype not in IMAGE_TYPES:
         raise RuleError("the food photo must be a JPEG, PNG or WEBP image", 415)
+    if food_photo.reader(blob, ctype) == "not_food":
+        raise RuleError(food_photo.NOT_FOOD_MESSAGE, 422)
 
     listing = FoodListing(restaurant_id=restaurant.id, latitude=profile.latitude, longitude=profile.longitude,
                           prepared_at=prepared, expires_at=expires, **{k: v for k, v in data.items()
-                                                                       if k not in ("prepared_at", "expires_at")})
+                                                                       if k not in ("prepared_at", "expires_at",
+                                                                                    "safety_confirmed")})
     db.add(listing)
     db.flush()
     key = new_id()
@@ -186,7 +212,7 @@ def create_listing(db: Session, restaurant: Account, data: dict, photo: tuple[st
     db.add(ListingPhoto(listing_id=listing.id, filename=_safe_filename(filename), content_type=ctype,
                         size_bytes=len(blob), storage_key=key))
     record_event(db, "listing.created", portal=portal, actor_id=restaurant.id, subject_id=listing.id,
-                 quantity=listing.quantity, unit=listing.unit)
+                 quantity=listing.quantity, unit=listing.unit, safety_confirmed=True)
     notify_nearby(db, listing, radius_km)
     return listing
 

@@ -623,3 +623,7 @@ button.small{width:auto;margin:0;padding:8px 14px;font-size:.86rem}
 .id-exp .id-exp-bad{color:var(--danger,#b42318);font-weight:600}
 .id-exp-row{gap:6px;flex-wrap:wrap;align-items:center}
 .id-exp-row input[type=date]{width:auto;flex:1;min-width:140px}
+
+/* restaurant: food safety confirmation before posting */
+.safety-check{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#f6fbf4;font-weight:500;line-height:1.45;cursor:pointer}
+.safety-check input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:#3a9a35}

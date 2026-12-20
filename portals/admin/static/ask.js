@@ -31,7 +31,7 @@
 
   async function send() {
     const q = $("ask-q").value.trim();
-    if (q.length < 3 || busy) return;
+    if (q.length < 2 || busy) return;
     busy = true; $("ask-send").disabled = true; $("ask-msg").textContent = "";
     try {
       const r = await ui.api("/assistant/ask", { method: "POST", body: JSON.stringify({ question: q }) });

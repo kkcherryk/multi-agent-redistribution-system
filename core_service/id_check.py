@@ -38,14 +38,14 @@ def today() -> date:
     return datetime.now(timezone.utc).date()
 
 
-def _ask_groq(data: bytes, content_type: str) -> str:  # pragma: no cover - needs the network and a key
+def _ask_groq(data: bytes, content_type: str, prompt: str = PROMPT) -> str:  # pragma: no cover - needs the network and a key
     import httpx
     key = os.environ.get("FRS_GROQ_API_KEY", "").strip()
     model = os.environ.get("FRS_GROQ_VISION_MODEL", "").strip() or DEFAULT_VISION_MODEL
     picture = f"data:{content_type};base64,{base64.b64encode(data).decode()}"
     r = httpx.post(GROQ_URL, timeout=25, headers={"Authorization": f"Bearer {key}"}, json={
         "model": model, "temperature": 0, "max_completion_tokens": 60,
-        "messages": [{"role": "user", "content": [{"type": "text", "text": PROMPT},
+        "messages": [{"role": "user", "content": [{"type": "text", "text": prompt},
                                                   {"type": "image_url", "image_url": {"url": picture}}]}]})
     r.raise_for_status()
     return r.json()["choices"][0]["message"]["content"]

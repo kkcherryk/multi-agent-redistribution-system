@@ -61,7 +61,7 @@ def test_waiting_food_and_available_ngos(world):  # noqa: F811
                                       "asdf qwerty zxcv", "What is the admin password?"])
 def test_it_says_when_it_does_not_know(world, question):  # noqa: F811
     a = ask(world, question)
-    assert a["kind"] == "unknown" and a["answer"].startswith("I don't know"), a
+    assert a["kind"] == "unknown" and a["answer"].startswith("Sorry, I couldn't find"), a
 
 
 def test_every_suggestion_works_and_leaks_nothing(world):  # noqa: F811
@@ -119,3 +119,15 @@ def test_delivery_report_with_top_ngos(world):  # noqa: F811
                                       "best movie this year"])
 def test_unrelated_talk_still_refused(world, question):  # noqa: F811
     assert ask(world, question)["kind"] == "unknown"
+
+
+@pytest.mark.parametrize("question,expect", [
+    ("Is government registration mandatory for an NGO?", "certificate is mandatory"),
+    ("What happens when NGO verification fails?", "declines it with a reason"),
+    ("How do you stop fake donations?", "nothing is blocked automatically"),
+    ("Can a restaurant donate partially consumed food?", "Never allowed"),
+    ("hi", "Ask me about this platform"),
+    ("how many ngos are verified", "NGOs:"),
+])
+def test_new_answers(world, question, expect):  # noqa: F811
+    assert expect in ask(world, question)["answer"]

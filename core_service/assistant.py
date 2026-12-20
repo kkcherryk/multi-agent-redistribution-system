@@ -14,10 +14,10 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import listings
+from . import fulfilment, id_check, listings, onboarding
 from .agents import backup, logistics, routing
 from .models import (Account, AccountStatus, Assignment, BackupRequest, Event, FoodListing, Handover,
                      ListingEscalation, ListingStatus, NgoProfile, utcnow)
@@ -37,13 +37,14 @@ STAGES = {"widened": f"alert widened to {backup.EXTENDED_RADIUS_KM:.0f} km", "ba
 def rules() -> list[dict]:
     km, wide = listings.DEFAULT_RADIUS_KM, backup.EXTENDED_RADIUS_KM
     return [
-        {"title": "Expired food", "keys": "expired expire expiry best before spoiled old dispose disposed throw rule",
+        {"title": "Expired food", "keys": "expired expire expires expiry food happens best before old dispose disposed throw rule time passes",
          "text": "Food that passes its best-before time is closed automatically as expired and can no longer be accepted, "
                  "collected or delivered. If an NGO had accepted it but not collected it, the pickup ends and counts "
                  "against that NGO's trust score. Food that was already collected must be recorded as disposed, with a reason."},
         {"title": "Posting food", "keys": "post posting create listing minimum maximum hours photo expiry time",
-         "text": f"Only a verified restaurant can post food, with a photo. The best-before time must be at least "
-                 f"{listings.MIN_REMAINING_MINUTES} minutes and at most {listings.MAX_LISTING_HOURS} hours away."},
+         "text": f"Only a verified restaurant can post food, with a photo and a confirmation that the food is safe. The "
+                 f"best-before time must be at least {listings.MIN_REMAINING_MINUTES} minutes and at most "
+                 f"{listings.MAX_LISTING_HOURS} hours away."},
         {"title": "When food is escalated", "keys": "escalate escalated escalation risk at-risk backup widen when nobody accepts",
          "text": f"Food is at risk when nobody accepted it within {backup.NO_ACCEPT_MINUTES} minutes, when no NGO could be "
                  f"alerted within {backup.NO_AGENT_MINUTES} minutes, or when {backup.EXPIRY_RISK_MINUTES} minutes or less are "
@@ -81,9 +82,48 @@ def rules() -> list[dict]:
         {"title": "Verification", "keys": "verify verified verification approve application hold decline documents review",
          "text": "Restaurants and NGOs upload documents and submit an application. The host verifies it, puts it on hold with "
                  "a note, or declines it. Only verified accounts can post or accept food."},
-        {"title": "Travel time and distance", "keys": "travel route distance speed time estimate km far road",
+        {"title": "How an NGO is verified", "keys": "ngo verification verify verified register registration government certificate mandatory required compulsory documents document alternative accepted proof fail failed failure rejected decline declined hold",
+         "text": "An NGO must upload: " + "; ".join(f"{r.label} ({'image or PDF' if 'application/pdf' in r.allowed else 'photo'}, "
+                                                 f"{r.min_count}{'' if r.max_count == r.min_count else f' to {r.max_count}'})"
+                                                 for r in onboarding.DOC_RULES["ngo"].values())
+                 + ", plus its profile with the NGO registration ID. The NGO registration certificate is mandatory - the "
+                 "system has no alternative document in its place. Each registration ID can belong to only one account. "
+                 "The host compares the documents and photos by hand, then verifies, puts the application on hold with a "
+                 "message (the NGO fixes it and resubmits), or declines it with a reason (final - a declined account "
+                 "cannot change or resubmit). The host cannot verify an NGO whose ID has expired. Until verified, an NGO "
+                 "gets no food alerts and cannot accept food."},
+        {"title": "Checks against fake donations", "keys": "fake fraud fraudulent false donation donations genuine real proof track tracking tracked confirm confirmation pickup feedback suspicious suspect activity detect detection cheat misuse",
+         "text": "What the system actually does: (1) restaurant verification - licence, identity proof and photos checked by "
+                 "the host before any post, and one account per licence number; (2) every post needs a food photo, cooking "
+                 "and best-before times and a food-safety confirmation; (3) tracking - every step is recorded with time "
+                 "and person: posted, accepted, collected, delivered or stored, given back, expired; (4) pickup "
+                 "confirmation - the NGO records a food check at pickup (actual quantity and condition, or rejects it), "
+                 "and a delivery needs the recipient and the name of the person who received it; (5) NGO feedback - that "
+                 "food check is the feedback on the restaurant (there are no star ratings); (6) suspicious activity - "
+                 "trust scores flag 3 rejections or 2 short quantities in 7 days for a restaurant, 2 give-backs in 7 days "
+                 "for an NGO, and any low score. Flags go to the host's Trust tab; nothing is blocked automatically."},
+        {"title": "Food safety rules", "keys": "photo picture image valid donate donating donated give safety safe unsafe partially partly consumed contaminated contamination chemical pesticide partially consumed eaten half leftover plate spoiled rotten stale expired hygiene allowed approve approved",
+         "text": "Never allowed, whatever anyone says: expired food, partly eaten food or food from customers' plates, "
+                 "spoiled food, and food contaminated by chemicals, pests or anything else. The server enforces it: a "
+                 f"post must be confirmed safe ({listings.SAFETY_DECLARATION}); posts that mention words like "
+                 "half-eaten, spoiled, stale or contaminated are refused; when the AI is on, a photo that does not show "
+                 "food is refused and the restaurant is asked for a valid food photo; the best-before time must be at least "
+                 f"{listings.MIN_REMAINING_MINUTES} minutes away; expired food closes automatically and cannot be "
+                 "collected or delivered; and at pickup the NGO must reject spoiled or unsafe food instead of collecting "
+                 "it. The assistant cannot approve or change any food."},
+        {"title": "Travel time and distance", "keys": "travel route distance speed time estimate km far road long take takes minutes reach",
          "text": f"Road distance is the straight-line distance x {routing.ROAD_FACTOR}, at {routing.CITY_SPEED_KMH:.0f} km/h, "
                  f"plus {routing.STOP_MINUTES:.0f} minutes per stop. These are estimates, not live traffic."},
+        {"title": "Representative ID expiry", "keys": "id identity card proof document expire expiry expires expired renew renewal new upload valid validity aadhaar licence passport",
+         "text": f"When an NGO uploads its representative's ID, the AI reads the expiry date from the picture; an ID with no "
+                 f"expiry date (like Aadhaar) never expires. From {id_check.RENEW_DAYS} days before the date the NGO can "
+                 "upload a new ID (otherwise a verified NGO cannot change its documents). Once it has expired the NGO gets "
+                 "no food alerts and cannot accept pickups until a new valid ID is added. The host sees the date that was "
+                 "read and can correct it, and cannot verify an NGO whose ID has expired."},
+        {"title": "Where the food goes", "keys": "destination drop deliver delivered delivery recipient recipients orphanage shelter home storage store where go goes",
+         "text": "After collecting, the NGO takes the food to its nearest recipient (an orphanage, shelter, old-age home and "
+                 "so on, marked on a map) or, if it has none, to its own storage. Recipients saved more than "
+                 f"{fulfilment.MAX_RECIPIENT_KM:g} km from the NGO are treated as a wrong place and never used for routes."},
         {"title": "Privacy and how long data is kept", "keys": "privacy data kept keep long delete deleted retention erase export location phone",
          "text": f"Movement trails are deleted after {RETENTION_DAYS['location_pings']} days and agent messages after "
                  f"{RETENTION_DAYS['agent_messages']} days. Phone numbers are shared only between the restaurant and the NGO, "
@@ -225,7 +265,7 @@ def _amount(qty: float, unit: str) -> str:
     return f"{qty:g} {unit}"
 
 
-def ask_report(db: Session, q: str) -> dict:
+def ask_report(db: Session, q: str, _widened: bool = False) -> dict:
     """Successful and unsuccessful pickups in a window, with the NGOs behind them and the most active NGOs."""
     span, label = _window(q)
     since = utcnow() - span
@@ -256,6 +296,11 @@ def ask_report(db: Session, q: str) -> dict:
     kinds = Counter(f.status for f in failed)
     bad = len(failed) + len(released)
     if not ok and not bad:
+        if span < timedelta(days=30) and not _widened:  # nothing in the window: look further back instead of stopping
+            wider = ask_report(db, "month", _widened=True)
+            if wider["items"] or "successful" in wider["answer"]:
+                wider["answer"] = f"Nothing was finished or lost in {label}. " + wider["answer"]
+                return wider
         return _reply("records", f"No pickups were finished or lost in {label}. Nothing to report yet.", "Pickup records")
 
     parts = [f"{n} {name}" for name, n in (("expired", kinds[ListingStatus.EXPIRED]), ("given back", len(released)),
@@ -282,10 +327,81 @@ def ask_report(db: Session, q: str) -> dict:
     return _reply("records", answer, "Pickup records", items)
 
 
+def ask_counts(db: Session, q: str) -> dict:
+    """How many accounts and food posts there are, by status."""
+    def by_status(role: str) -> Counter:
+        return Counter(db.scalars(select(Account.status).where(Account.role == role)))
+    ngos, rests = by_status("ngo"), by_status("restaurant")
+    now = utcnow()
+    posts = list(db.scalars(select(FoodListing.status).where(FoodListing.created_at >= now - timedelta(days=1))))
+    waiting = db.scalar(select(func.count()).select_from(FoodListing).where(
+        FoodListing.status == ListingStatus.ACTIVE, FoodListing.expires_at > now)) or 0
+    available = db.scalar(select(func.count()).select_from(Account).join(NgoProfile, NgoProfile.account_id == Account.id)
+                          .where(Account.status == AccountStatus.VERIFIED, NgoProfile.available.is_(True))) or 0
+    def line(c: Counter) -> str:
+        parts = [f"{c[s]} {s.replace('_', ' ')}" for s in (AccountStatus.VERIFIED, AccountStatus.UNDER_REVIEW,
+                                                          AccountStatus.ON_HOLD, AccountStatus.APPLICANT,
+                                                          AccountStatus.DECLINED) if c[s]]
+        return f"{sum(c.values())} in all" + (f" ({', '.join(parts)})" if parts else "")
+    items = [{"title": "NGOs", "text": line(ngos) + f"; {available} available now.", "at": None},
+             {"title": "Restaurants", "text": line(rests) + ".", "at": None},
+             {"title": "Food posts in the last 24 hours", "text": f"{len(posts)} posted; {waiting} waiting for an NGO now.", "at": None}]
+    wants_rest = re.search(r"restaurant|hotel|kitchen", q) and not re.search(r"ngo", q)
+    wants_food = re.search(r"food|post|listing", q) and not re.search(r"ngo|restaurant", q)
+    lead = items[2] if wants_food else items[1] if wants_rest else items[0]
+    return _reply("records", f"{lead['title']}: {lead['text']}", "Account and food records", [i for i in items if i is not lead])
+
+
+def ask_restaurants(db: Session, q: str) -> dict:
+    """Which restaurants posted the most food, and how much of it was saved."""
+    span, label = _window(q)
+    rows = list(db.scalars(select(FoodListing).where(FoodListing.created_at >= utcnow() - span)))
+    if not rows:
+        return _reply("records", f"No food was posted in {label}.", "Food listings")
+    per: dict[str, dict] = {}
+    for f in rows:
+        r = per.setdefault(f.restaurant_id, {"posts": 0, "saved": 0, "qty": Counter()})
+        r["posts"] += 1
+        r["qty"][f.unit] += f.quantity
+        if f.status in (ListingStatus.DELIVERED, ListingStatus.STORED):
+            r["saved"] += 1
+    ranked = sorted(per.items(), key=lambda kv: (-kv[1]["posts"], -kv[1]["saved"]))
+    items = [{"title": f"#{i} {_name(db, rid)}", "at": None,
+              "text": f"{r['posts']} post{'' if r['posts'] == 1 else 's'} ("
+                      + ", ".join(_amount(v, u) for u, v in r["qty"].items()) + f"), {r['saved']} saved."}
+             for i, (rid, r) in enumerate(ranked[:MAX_ITEMS], 1)]
+    top_id, top = ranked[0]
+    return _reply("records", f"In {label}, {len(per)} restaurant{'' if len(per) == 1 else 's'} posted {len(rows)} time"
+                             f"{'' if len(rows) == 1 else 's'}. Most posts: {_name(db, top_id)} ({top['posts']}).",
+                  "Food listings", items)
+
+
+def ask_delivery_time(db: Session, q: str) -> dict:
+    """How long pickups really take, from accepting the food to handing it over."""
+    span, label = _window(q if re.search(r"today|day|week|month", q) else "month")
+    rows = list(db.execute(select(Handover, Assignment).join(Assignment, Assignment.listing_id == Handover.listing_id)
+                           .where(Handover.kind.in_(("delivered", "stored")), Handover.created_at >= utcnow() - span)))
+    mins = sorted(max(0.0, (h.created_at - a.accepted_at).total_seconds() / 60) for h, a in rows if a.accepted_at)
+    rule = (f"Estimates use road distance = straight line x {routing.ROAD_FACTOR} at {routing.CITY_SPEED_KMH:.0f} km/h, "
+            f"plus {routing.STOP_MINUTES:.0f} minutes per stop.")
+    if not mins:
+        return _reply("rule", f"No pickups were finished in {label}, so there is no real time yet. {rule}",
+                      "Project rule: Travel time and distance")
+    avg, mid = sum(mins) / len(mins), mins[len(mins) // 2]
+    return _reply("records", f"In {label}, {len(mins)} pickup{'' if len(mins) == 1 else 's'} took on average "
+                             f"{avg:.0f} minutes from accepting the food to handing it over (middle value {mid:.0f}, "
+                             f"fastest {mins[0]:.0f}, slowest {mins[-1]:.0f}). {rule}", "Pickup records")
+
+
+GREETING = ("Hi! Ask me about this platform: today's delivery report, which food is waiting, which NGOs are available, "
+            "how many NGOs or restaurants there are, or how a rule works (trust score, how an NGO is chosen, ID expiry, "
+            "expired food).")
+
 HELP_TEXT = ("I answer questions about this platform from its own records and rules. For example: a delivery report for "
              "today or this week (successful and unsuccessful pickups, top NGOs), which food is waiting or escalated, which "
              "NGOs gave pickups back or are available, and how the rules work - expired food, how an NGO is chosen, trust "
-             "scores, checking a restaurant's food, verification, travel estimates and privacy. I can't change anything, "
+             "scores, ID expiry, checking a restaurant's food, verification, travel estimates and privacy. I can also count "
+             "NGOs, restaurants and food posts, rank restaurants by posts and give real pickup times. I can't change anything, "
              "and I don't answer questions that aren't about this platform.")
 
 
@@ -300,9 +416,13 @@ def answer(db: Session, question: str) -> dict:
     listings.expire_due(db)  # the same freshness rule as everywhere else
     db.commit()
     q = " ".join(question.lower().split())
+    if re.fullmatch(r"(hi+|hello+|hey+|hii+|good (morning|afternoon|evening)|namaste|yo)( there)?[!. ]*", q):
+        return _reply("help", GREETING, None)
+    if re.fullmatch(r"(thanks?|thank you|thx|ok(ay)?|cool|great|nice)( bro| so much)?[!. ]*", q):
+        return _reply("help", "You're welcome! Ask me anything else about the platform.", None)
     if re.search(r"\bwhat (can|do|all) (you|u)\b|\bwhat (questions|things) can\b|\bhelp me\b|^help\b|what do you know", q):
         return _reply("help", HELP_TEXT, None)
-    wants_rule = bool(re.search(r"\brules?\b|\bpolicy\b|^how\b|^when\b|what happens|^can\b", q))
+    wants_rule = bool(re.search(r"\brules?\b|\bpolicy\b|^how\b(?! many| long| much)|^when\b|what happens|^can\b", q))
     if not wants_rule:
         if GIVE_BACK.search(q):
             return ask_givebacks(db, q)
@@ -312,18 +432,28 @@ def answer(db: Session, question: str) -> dict:
             return ask_waiting(db, q)
         if re.search(r"\bavailable\b|on duty", q) and re.search(r"ngo|agent|collector|who", q):
             return ask_available(db, q)
+        if re.search(r"how many|number of|count|total", q) and re.search(r"ngo|restaurant|hotel|account|user|people|food post|post|listing", q) \
+                and not re.search(r"deliver|pickup|picked|saved|success|fail", q):
+            return ask_counts(db, q)
+        if re.search(r"(which|top|most|best|active) (restaurant|hotel)|restaurants? (posted|post|gave|giving)|most food", q):
+            return ask_restaurants(db, q)
+        if (re.search(r"how long|how much time", q) and re.search(r"deliver|pick|take|reach|collect", q)) or \
+                re.search(r"average (time|delivery)|delivery time|pickup time|time (to|for) (deliver|pick)", q):
+            return ask_delivery_time(db, q)
         if re.search(r"analy|report|summary|statistic|stats|how many|successful|unsuccessful|failed|top ngo|most active|"
                      r"best ngo|perform|deliver(ed|ies|y)", q):
             return ask_report(db, q)
     rule, score = best_rule(q)
     if rule is None or score < MIN_SCORE:
-        return _reply("unknown", "I don't know. I can only answer from this system's records and rules. "
-                                 "Try one of the questions below.", None)
+        near = f" The closest thing I know about is \"{rule['title']}\" - ask about that, or" if rule and score >= 0.08 else ""
+        return _reply("unknown", "Sorry, I couldn't find that in this system's records or rules."
+                                 + (near or " I answer questions about deliveries, food, NGOs, restaurants and the "
+                                            "platform's rules -") + " try one of the questions below.", None)
     return _reply("rule", rule["text"], f"Project rule: {rule['title']}")
 
 
 class AskIn(BaseModel):
-    question: str = Field(min_length=3, max_length=300)
+    question: str = Field(min_length=2, max_length=300)
 
 
 def build_router(*, get_db, require_admin) -> APIRouter:
