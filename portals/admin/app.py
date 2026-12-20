@@ -70,7 +70,7 @@ def create_admin_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     @app.put("/api/documents/{doc_id}/expiry")
     def set_document_expiry(doc_id: str, body: dict, me: dict = Depends(host)):
         return core.set_document_expiry(doc_id, {"expires_on": body.get("expires_on"),
-                                                 "no_expiry": bool(body.get("no_expiry")), "reviewer_id": me["id"]})
+                                                 "no_expiry": body.get("no_expiry", False), "reviewer_id": me["id"]})
 
     @app.get("/api/documents/{doc_id}")
     def document(doc_id: str, _: dict = Depends(host)):

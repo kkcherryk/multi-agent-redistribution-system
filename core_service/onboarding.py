@@ -253,6 +253,8 @@ def set_id_expiry(db: Session, doc: Document, expires_on, *, no_expiry: bool, re
     """The host sets or corrects the expiry date of a representative ID after looking at the picture."""
     if doc.kind != id_check.ID_KIND:
         raise RuleError("only a representative ID has an expiry date", 422)
+    if no_expiry and expires_on is not None:
+        raise RuleError("choose either an expiry date or no expiry, not both", 422)
     if not no_expiry and expires_on is None:
         raise RuleError("give the expiry date, or mark the ID as having no expiry date", 422)
     doc.expires_on, doc.expiry_status = (None, "none") if no_expiry else (expires_on, "host")

@@ -75,6 +75,9 @@ def test_host_cannot_verify_an_expired_or_unread_id(world, monkeypatch):
     assert world["host"].put(f"/api/documents/{doc}/expiry", json={}).status_code == 422
     good = (date.today() + timedelta(days=200)).isoformat()
     assert world["host"].put(f"/api/documents/{doc}/expiry", json={"expires_on": good}).json()["expiry_status"] == "host"
+    conflict = {"expires_on": "2020-01-01", "no_expiry": True}
+    assert world["host"].put(f"/api/documents/{doc}/expiry", json=conflict).status_code == 422
+    assert id_doc(blurry)[0]["expires_on"] == good
     assert world["host"].post(f"/api/accounts/{acc2}/review", json={"decision": "verify"}).status_code == 200
 
 
