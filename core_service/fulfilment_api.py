@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -42,6 +42,8 @@ class RecipientLocationIn(BaseModel):
 
 
 class RecipientIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str = Field(min_length=2, max_length=120)
     kind: str
     address: str = Field(min_length=2, max_length=300)
@@ -145,8 +147,7 @@ def build_router(*, get_db, caller_portal, require_admin, radius_km: float, pick
         if body.kind not in fulfilment.RECIPIENT_KINDS:
             raise HTTPException(status_code=422, detail="unknown recipient type")
         check_place(db, agent_id, body.latitude, body.longitude)
-        rec = Recipient(ngo_id=agent_id, **{k: (v.strip() if isinstance(v, str) else v)
-                                            for k, v in body.model_dump().items()})
+        rec = Recipient(ngo_id=agent_id, **body.model_dump())
         db.add(rec)
         db.commit()
         return fulfilment.recipient_dict(rec)

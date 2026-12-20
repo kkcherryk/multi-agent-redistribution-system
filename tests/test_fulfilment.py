@@ -37,6 +37,13 @@ def recipient(client):
 
 # ---------------------------------------------------------------- pickup and inspection (Module 8)
 
+def test_blank_recipient_details(world):
+    for field in ("name", "address"):
+        for value in ("  ", " x "):
+            data = {**ORPHANAGE, field: value}
+            assert world["ngo"].post("/api/recipients", json=data).status_code == 422
+
+
 def test_full_flow_to_delivery(world, accepted):
     ngo, rest = world["ngo"], world["rest"]
     assert act(ngo, accepted, "start").json()["assignment"]["status"] == "en_route"
