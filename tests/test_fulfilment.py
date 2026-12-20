@@ -37,6 +37,14 @@ def recipient(client):
 
 # ---------------------------------------------------------------- pickup and inspection (Module 8)
 
+def test_recipient_phone_is_optional_but_validated(world):
+    ngo = world["ngo"]
+    for phone in ("abc", "1234567"):
+        assert ngo.post("/api/recipients", json={**ORPHANAGE, "contact_phone": phone}).status_code == 422
+    response = ngo.post("/api/recipients", json={**ORPHANAGE, "contact_phone": "  "})
+    assert response.status_code == 201 and response.json()["contact_phone"] is None
+
+
 def test_blank_recipient_details(world):
     for field in ("name", "address"):
         for value in ("  ", " x "):

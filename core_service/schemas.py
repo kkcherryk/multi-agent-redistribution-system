@@ -24,6 +24,15 @@ def _normalise_email(value: str) -> str:
     return value
 
 
+def validate_phone(v: str | None) -> str | None:
+    if v is None or not v.strip():
+        return None
+    v = v.strip()
+    if not PHONE_RE.fullmatch(v) or not 10 <= sum(ch.isdigit() for ch in v) <= 15:
+        raise ValueError("invalid phone number")
+    return v
+
+
 class RegisterIn(BaseModel):
     email: str
     password: str = Field(min_length=8, max_length=72)
@@ -47,15 +56,7 @@ class RegisterIn(BaseModel):
             raise ValueError("name is too short")
         return v
 
-    @field_validator("phone")
-    @classmethod
-    def _phone(cls, v: str | None) -> str | None:
-        if v is None or not v.strip():
-            return None
-        v = v.strip()
-        if not PHONE_RE.fullmatch(v) or not 10 <= sum(ch.isdigit() for ch in v) <= 15:
-            raise ValueError("invalid phone number")
-        return v
+    _phone = field_validator("phone")(validate_phone)
 
 
 class CredentialsIn(BaseModel):

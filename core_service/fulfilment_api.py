@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import fulfilment
 from .models import Account, Recipient, StorageItem
+from .schemas import validate_phone
 
 
 class ReasonIn(BaseModel):
@@ -50,6 +51,8 @@ class RecipientIn(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     contact_phone: str | None = Field(default=None, max_length=20)
+
+    _phone = field_validator("contact_phone")(validate_phone)
 
 
 def build_router(*, get_db, caller_portal, require_admin, radius_km: float, pickup_view) -> APIRouter:
