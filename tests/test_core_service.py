@@ -34,6 +34,8 @@ def test_duplicate_email_conflict_across_roles(core):
 
 
 def test_registration_validation(core):
+    for email in ("a@example..org", "a@.example.org", "a@-example.org", "a..b@example.org"):
+        assert core.post("/internal/accounts", json=applicant(email=email), headers=svc("ngo")).status_code == 422
     assert core.post("/internal/accounts", json=applicant(email="demo@ERASED.invalid "), headers=svc("ngo")).status_code == 422
     for phone in ("1234567", "123-456-789", "+1234567890123456"):
         assert core.post("/internal/accounts", json=applicant(phone=phone), headers=svc("ngo")).status_code == 422

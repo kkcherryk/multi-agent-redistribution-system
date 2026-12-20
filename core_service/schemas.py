@@ -15,6 +15,12 @@ def _normalise_email(value: str) -> str:
         raise ValueError("reserved email domain")
     if not EMAIL_RE.match(value) or len(value) > 254:
         raise ValueError("invalid email address")
+    local, domain = value.split("@")
+    if local.startswith(".") or local.endswith(".") or ".." in local:
+        raise ValueError("invalid email address")
+    for label in domain.split("."):
+        if not (1 <= len(label) <= 63 and label.strip("-") == label and label.replace("-", "").isalnum()):
+            raise ValueError("invalid email domain")
     return value
 
 
