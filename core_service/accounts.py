@@ -38,6 +38,8 @@ def record_event(session: Session, type_: str, *, portal: str | None = None, act
     session.add(ev)
     from .notifications import on_event  # local import: notifications reads models that import nothing from here
     on_event(session, ev)
+    from .trust_ledger import process_event
+    process_event(session, ev)
     return ev
 
 

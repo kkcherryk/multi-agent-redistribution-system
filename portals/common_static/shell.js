@@ -78,7 +78,19 @@
     logout.innerHTML = icon("out") + "Sign out";
     logout.classList.add("acct-out");
 
-    const toggleMenu = (open) => { menu.hidden = !open; acctBtn.setAttribute("aria-expanded", open); };
+    const trust = el("div", "");
+    if (["restaurant", "ngo"].includes(document.body.dataset.portal)) profilePanel.append(trust);
+    let request = 0;
+    const toggleMenu = (open) => {
+      menu.hidden = !open;
+      acctBtn.setAttribute("aria-expanded", open);
+      const id = ++request;
+      if (!open || !trust.isConnected) return;
+      trust.textContent = "Loading trust score...";
+      window.FRS.api("/me/trust").then(data => {
+        if (id === request) trust.replaceChildren(window.FRS.trustPanel(data));
+      }).catch(() => { if (id === request) trust.textContent = "Trust score unavailable."; });
+    };
     acctBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(menu.hidden); });
     document.addEventListener("click", (e) => { if (!acct.contains(e.target)) toggleMenu(false); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") { toggleMenu(false); document.body.classList.remove("side-open"); } });
@@ -118,7 +130,8 @@
       nav.append(list);
       let timer = null;
       const rebuild = () => {
-        const heads = [...dash.querySelectorAll(".panel > h2")].filter((h) => h.id !== "welcome" && h.offsetParent !== null);
+        const heads = [...dash.querySelectorAll(".panel:not([data-hide-from-sidebar]) > h2")]
+          .filter((h) => h.id !== "welcome" && h.offsetParent !== null);
         list.replaceChildren();
         heads.forEach((h, i) => {
           if (!h.id) h.id = "sec-" + i + "-" + h.textContent.toLowerCase().replace(/[^a-z]+/g, "-").slice(0, 30);

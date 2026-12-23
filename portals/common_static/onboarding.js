@@ -155,6 +155,7 @@
 
     // ---- status + checklist
     const st = section("Verification");
+    if (role === "restaurant" || role === "ngo") st.setAttribute("data-hide-from-sidebar", "");
     st.append(ui.el("p", {}, STATUS_TEXT[ob.status] || ""));
     const latest = ob.reviews[0];
     if (latest && latest.note && ["on_hold", "declined"].includes(ob.status)) {

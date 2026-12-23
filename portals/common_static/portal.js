@@ -55,6 +55,12 @@
 
   // ---- Phase 10: notification bell (polls every 30 s while signed in)
   let bellTimer = null;
+  let showUnreadOnEntry = false;
+  function setInboxOpen(open) {
+    showUnreadOnEntry = false;
+    $("inbox").classList.toggle("hidden", !open);
+    $("bell").setAttribute("aria-expanded", String(open));
+  }
   function ago(iso) {
     const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
     if (s < 60) return "just now";
@@ -73,11 +79,12 @@
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       const opening = box.classList.contains("hidden");
-      box.classList.toggle("hidden", !opening);
-      btn.setAttribute("aria-expanded", String(opening));
+      setInboxOpen(opening);
       if (opening) await loadInbox();
     });
-    document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) box.classList.add("hidden"); });
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target) && !box.classList.contains("hidden")) setInboxOpen(false);
+    });
   }
   function renderBell(data) {
     const btn = $("bell");
@@ -85,6 +92,7 @@
     if (data.unread) btn.append(el("span", { class: "count" }, data.unread > 99 ? "99+" : String(data.unread)));
     btn.setAttribute("aria-label", `Notifications (${data.unread} unread)`);
     const box = $("inbox");
+    if (showUnreadOnEntry) setInboxOpen(data.unread > 0);
     box.replaceChildren();
     const head = el("div", { class: "inbox-head" });
     const all = el("button", { type: "button", class: "small" }, "Mark all read");
@@ -109,6 +117,7 @@
   }
   function startBell() {
     ensureBell();
+    if (bellTimer === null) showUnreadOnEntry = window.matchMedia("(max-width: 900px)").matches;
     $("bell").parentElement.classList.remove("hidden");
     loadInbox();
     clearInterval(bellTimer);
@@ -116,6 +125,8 @@
   }
   function stopBell() {
     clearInterval(bellTimer);
+    bellTimer = null;
+    if ($("bell")) setInboxOpen(false);
     if ($("bell")) $("bell").parentElement.classList.add("hidden");
   }
 
@@ -141,7 +152,25 @@
     if (cfg.onSignedIn) cfg.onSignedIn(acc, ui);
   }
 
-  const ui = { api, el, statusChip, badge, badgeRow, showMsg, refreshInbox: loadInbox,
+  function trustPanel(t) {
+    const box = el("div", { class: "trust-summary" });
+    box.append(el("strong", {}, `Trust ${t.score}/100 \u00b7 ${t.level}`),
+      el("div", { class: "meta" }, `Success streak ${t.streak} \u00b7 Next success +${t.next_reward}`));
+    if (t.pending) box.append(el("div", { class: "meta" }, `Awaiting review: ${t.pending}`));
+    if (t.history.length) {
+      const details = el("details", {});
+      details.append(el("summary", {}, "Trust history"));
+      for (const h of t.history) {
+        const change = h.delta > 0 ? "+" + h.delta : String(h.delta);
+        details.append(el("p", {}, `${h.previous} \u2192 ${h.score} (${change}) \u00b7 ${h.reason}`),
+          el("div", { class: "meta" }, `${new Date(h.created_at).toLocaleString()} \u00b7 ${h.source} \u00b7 Streak ${h.streak} \u00b7 ${h.listing_id.slice(0, 8)}`));
+      }
+      box.append(details);
+    }
+    return box;
+  }
+
+  const ui = { api, el, trustPanel, statusChip, badge, badgeRow, showMsg, refreshInbox: loadInbox,
                refreshMe: async () => renderProfile(await api("/me")),
                signedIn: (acc) => renderProfile(acc) };
   window.FRS = ui;

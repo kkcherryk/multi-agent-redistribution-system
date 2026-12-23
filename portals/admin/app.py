@@ -14,6 +14,12 @@ from shared.core_client import CoreClient
 STATIC = Path(__file__).resolve().parent / "static"
 
 
+class TrustDecision(BaseModel):
+    revision: int
+    decision: str
+    explanation: str = Field(min_length=3, max_length=500)
+
+
 class NoteIn(BaseModel):
     note: str = Field(max_length=2000)
 
@@ -166,6 +172,10 @@ def create_admin_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     @app.get("/api/trust")
     def trust_overview(_: dict = Depends(host)):
         return core.trust_overview()
+
+    @app.post("/api/trust/reviews/{outcome_id}")
+    def review_trust(outcome_id: int, body: TrustDecision, me: dict = Depends(host)):
+        return core.review_trust(outcome_id, reviewer=me["id"], **body.model_dump())
 
     @app.post("/api/trust/{account_id}/notes", status_code=201)
     def trust_note(account_id: str, body: NoteIn, me: dict = Depends(host)):

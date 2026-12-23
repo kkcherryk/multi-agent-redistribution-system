@@ -169,6 +169,10 @@ def create_portal_app(*, portal: str, core: CoreClient, jwt_secret: str, static_
         response.status_code = 204
         return response
 
+    @api.get("/me/trust")
+    def own_trust(account: dict = Depends(current_account)):
+        return core.own_trust(account["id"])
+
     @api.get("/me")
     def me(account: dict = Depends(current_account)):
         return account

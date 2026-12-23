@@ -200,7 +200,8 @@ def resolve(db: Session, t: HelpTicket, *, action: str, note: str | None, host_i
                    f"{food}. {'It is being given to another NGO.' if action == 'find_ngo' else 'The order was cancelled.'}"
                    + (f" Note: {note}" if note else ""), listing.id)
             record_event(db, "pickup.reassigned", portal="admin", actor_id=host_id, subject_id=listing.id,
-                         ngo_id=ngo_id, ticket_id=t.id)
+                         ngo_id=ngo_id, ticket_id=t.id, assignment_id=a.id, accepted_at=a.accepted_at.isoformat(),
+                         distance_km=a.distance_km, action=action)
 
     if action == "find_ngo":
         listing.status = ListingStatus.ACTIVE

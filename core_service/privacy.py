@@ -23,7 +23,7 @@ from . import files
 from .agents.runtime import Agent
 from .models import (Account, AccountStatus, AgentLocation, AgentMessage, Assignment, AssignmentStatus,
                      BackupVolunteer, Document, Event, FoodListing, ListingStatus, LocationPing, NgoProfile,
-                     HelpTicket, Notification, Recipient, RestaurantProfile, Review, StorageItem, TrustNote, utcnow)
+                     HelpTicket, Notification, Recipient, RestaurantProfile, Review, StorageItem, TrustChange, TrustNote, utcnow)
 from .onboarding import profile_dict
 from .schemas import AccountOut
 
@@ -107,6 +107,7 @@ def export_account(db: Session, account: Account) -> dict:
         "documents": [{k: v for k, v in d.items() if k != "storage_key"}
                       for d in _rows(db.scalars(select(Document).where(Document.account_id == aid)))],
         "reviews": _rows(db.scalars(select(Review).where(Review.account_id == aid))),
+        "trust_changes": _rows(db.scalars(select(TrustChange).where(TrustChange.account_id == aid))),
         "trust_notes": _rows(db.scalars(select(TrustNote).where(TrustNote.account_id == aid))),
         "notifications": _rows(db.scalars(select(Notification).where(Notification.account_id == aid))),
         "help_tickets": _rows(db.scalars(select(HelpTicket).where(HelpTicket.raised_by == aid))),

@@ -39,8 +39,8 @@ def rules() -> list[dict]:
     return [
         {"title": "Expired food", "keys": "expired expire expires expiry food happens best before old dispose disposed throw rule time passes",
          "text": "Food that passes its best-before time is closed automatically as expired and can no longer be accepted, "
-                 "collected or delivered. If an NGO had accepted it but not collected it, the pickup ends and counts "
-                 "against that NGO's trust score. Food that was already collected must be recorded as disposed, with a reason."},
+                 "collected or delivered. If an NGO had accepted it but not collected it, an uncontested no-show costs 10 points. "
+                 "Reported delays and disputed cases require review. Food that was already collected must be recorded as disposed, with a reason."},
         {"title": "Posting food", "keys": "post posting create listing minimum maximum hours photo expiry time",
          "text": f"Only a verified restaurant can post food, with a photo and a confirmation that the food is safe. The "
                  f"best-before time must be at least {listings.MIN_REMAINING_MINUTES} minutes and at most "
@@ -63,20 +63,19 @@ def rules() -> list[dict]:
                  f"of where it is now, and may take that one on the way."},
         {"title": "Giving a pickup back", "keys": "give back returned release cancel pickup happens after rule",
          "text": "An NGO can give a pickup back before collecting the food. If the food has not expired it is offered to other "
-                 "nearby NGOs again. Each give-back counts as a failure in that NGO's trust score."},
+                 "nearby NGOs again. Each give-back counts as a failure in the historical NGO reliability score. Only unjustified cancellations cost 5 points."},
         {"title": "Trust score", "keys": "trust score calculated decide decided reputation confidence low block blocked rating review reviews feedback ngo",
-         "text": "Trust = (successes + 1) / (successes + failures + 2) x 100, so a new account starts at 50. For an NGO, food "
-                 "delivered or stored is a success; a give-back, a pickup that expired before collection or collected food "
-                 "that had to be disposed is a failure. Confidence is low under 5 finished pickups, medium under 20, then "
-                 "high. Two or more give-backs in 7 days are flagged for review. There are no public star reviews: the "
-                 "score, its reasons and the host's own trust notes are shown only to the host in the Trust tab. Trust "
-                 "never blocks anyone automatically; the host decides."},
+         "text": "New accounts start at 50. A verified donation or completed delivery or distribution earns 0.5 to "
+                 "5 points below 100, plus bonuses at 5, 10 and 20 consecutive successes. Confirmed faults deduct "
+                 "points and reset the responsible account's streak. Disputed cases await host review. Historical "
+                 "reliability uses (successes + 1) / (successes + failures + 2) x 100 for reference only. "
+                 "Trust influences ranking but never automatically blocks participation."},
         {"title": "Trusting a restaurant's food", "keys": "trust restaurant food safe safety quality check checked inspect inspection licence verified surplus genuine fake",
          "text": "A restaurant must be verified by the host, with its food licence and documents, before it can post. Every "
                  "post needs a photo, the time the food was cooked and a best-before time. When an NGO collects it, the NGO "
                  "checks the food: full quantity, less than listed, or rejected (spoiled or wrong food). Those checks build "
-                 "the restaurant's trust score: the full amount is a success, a rejection is a failure and a short quantity "
-                 "half a failure. Three rejections or two short quantities in 7 days are flagged for the host."},
+                 "the restaurant's trust score: the full amount is a success, rejections and short quantities "
+                 "need review before deductions. Three rejections or two short quantities in 7 days are flagged for the host."},
         {"title": "One place, one account", "keys": "duplicate second two accounts same place phone licence registration",
          "text": "A phone number, a food licence number and an NGO registration ID can each belong to only one account."},
         {"title": "Verification", "keys": "verify verified verification approve application hold decline documents review",

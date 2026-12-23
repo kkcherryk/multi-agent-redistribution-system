@@ -522,3 +522,64 @@ class Notification(Base):
     listing_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     read_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+
+class TrustBalance(Base):
+    __tablename__ = "trust_balances"
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), primary_key=True)
+    opening: Mapped[float] = mapped_column(Float, default=50)
+    score: Mapped[float] = mapped_column(Float, default=50)
+    streak: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class TrustOutcome(Base):
+    """One effective decision per participant, including assignments removed on release."""
+    __tablename__ = "trust_outcomes"
+    __table_args__ = (UniqueConstraint("account_id", "assignment_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True)
+    role: Mapped[str] = mapped_column(String(16))
+    listing_id: Mapped[str] = mapped_column(String(32), index=True)
+    assignment_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    deadline: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    stage: Mapped[str] = mapped_column(String(40), default="accepted")
+    decision: Mapped[str] = mapped_column(String(40), default="neutral")
+    eligible: Mapped[bool] = mapped_column(Boolean, default=False)
+    excused_decision: Mapped[str | None] = mapped_column(String(40))
+    duplicate: Mapped[bool] = mapped_column(Boolean, default=False)
+    late_minutes: Mapped[float] = mapped_column(Float, default=0)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    evidence: Mapped[str] = mapped_column(Text, default="")
+    reviewer: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    explanation: Mapped[str] = mapped_column(Text, default="")
+    points: Mapped[float] = mapped_column(Float, default=0)
+    bonus: Mapped[float] = mapped_column(Float, default=0)
+
+
+class TrustChange(Base):
+    __tablename__ = "trust_changes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True)
+    role: Mapped[str] = mapped_column(String(16))
+    listing_id: Mapped[str] = mapped_column(String(32))
+    assignment_id: Mapped[str | None] = mapped_column(String(32))
+    previous: Mapped[float] = mapped_column(Float)
+    delta: Mapped[float] = mapped_column(Float)
+    score: Mapped[float] = mapped_column(Float)
+    reason: Mapped[str] = mapped_column(Text)
+    responsible: Mapped[str] = mapped_column(String(16))
+    reviewer: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    streak: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class TrustReview(Base):
+    __tablename__ = "trust_reviews"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    outcome_id: Mapped[int] = mapped_column(ForeignKey("trust_outcomes.id"))
+    reviewer: Mapped[str] = mapped_column(String(32))
+    decision: Mapped[str] = mapped_column(String(40))
+    explanation: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

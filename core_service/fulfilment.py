@@ -65,6 +65,7 @@ def release(db: Session, agent: Account, listing_id: str, reason: str | None, ra
     expired = listing.expires_at <= utcnow()
     listing.status = ListingStatus.EXPIRED if expired else ListingStatus.ACTIVE
     record_event(db, "pickup.released", portal="ngo", actor_id=agent.id, subject_id=listing.id,
+                 assignment_id=a.id, accepted_at=a.accepted_at.isoformat(), distance_km=a.distance_km,
                  reason=(reason or "").strip()[:300] or None, reoffered=not expired)
     if not expired:
         notify_nearby(db, listing, radius_km)

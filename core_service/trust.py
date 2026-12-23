@@ -1,14 +1,4 @@
-"""Trust assessment (spec Module 12) - decision support for the host, never an automatic block.
-
-Each score is a Beta-reputation estimate: score = (successes + 1) / (successes + failures + 2) x 100.
-With no history the score is 50; the +1/+2 keep one bad event from wrecking a newcomer's score.
-Confidence grows with the number of events. Every score comes with plain-language reasons and review flags.
-
-NGO agents:   success = pickup ended delivered or stored
-              failure = pickup given back, accepted but expired before collection, or collected and then disposed
-Restaurants:  success = food check found the full quantity
-              failure = food rejected at the check; a partial quantity counts as half a failure
-"""
+"""Host review, operational trust and historical Beta reliability."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -18,7 +8,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import (Account, AccountStatus, Assignment, Event, FoodListing, Handover, Inspection, ListingStatus,
+from .trust_ledger import history, review, summary
+from .models import (Account, AccountStatus, Assignment, Event, FoodListing, Inspection, ListingStatus,
                      TrustNote, utcnow)
 
 FLAG_WINDOW = timedelta(days=7)
@@ -42,7 +33,7 @@ def _plural(n: float, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
-def ngo_trust(db: Session, agent_id: str) -> dict:
+def _ngo_history(db: Session, agent_id: str) -> dict:
     succeeded = db.scalar(select(func.count()).select_from(Assignment)
                           .join(FoodListing, FoodListing.id == Assignment.listing_id)
                           .where(Assignment.agent_id == agent_id,
@@ -78,7 +69,7 @@ def ngo_trust(db: Session, agent_id: str) -> dict:
     return _result(succeeded, failures, reasons, flags, count=total, unit="finished pickup")
 
 
-def restaurant_trust(db: Session, restaurant_id: str) -> dict:
+def _restaurant_history(db: Session, restaurant_id: str) -> dict:
     rows = list(db.scalars(select(Inspection).join(FoodListing, FoodListing.id == Inspection.listing_id)
                            .where(FoodListing.restaurant_id == restaurant_id)))
     full = sum(1 for i in rows if i.outcome == "full")
@@ -110,11 +101,25 @@ def _result(successes: float, failures: float, reasons: list[str], flags: list[s
             unit: str) -> dict:
     score = beta_score(successes, failures)
     conf = confidence(successes + failures)
-    if score < LOW_SCORE and conf != "low":
-        flags.append(f"Low score ({score:.0f}) - review the history before deciding anything")
     return {"score": score, "confidence": conf, "events": successes + failures, "based_on": _plural(count, unit),
             "reasons": reasons, "flags": flags,
             "method": "(successes + 1) / (total + 2) x 100; decision support only"}
+
+
+def _operational(db, account_id, stats):
+    stats["historical_reliability"] = stats["score"]
+    stats.update(summary(db, account_id))
+    if stats["score"] < LOW_SCORE and stats["confidence"] != "low":
+        stats["flags"].append(f"Low score ({stats['score']:g}) - review the history before deciding anything")
+    return stats
+
+
+def ngo_trust(db, agent_id):
+    return _operational(db, agent_id, _ngo_history(db, agent_id))
+
+
+def restaurant_trust(db, restaurant_id):
+    return _operational(db, restaurant_id, _restaurant_history(db, restaurant_id))
 
 
 def trust_for(db: Session, account: Account) -> dict | None:
@@ -141,7 +146,7 @@ def overview(db: Session) -> dict:
         notes = [{"note": n.note, "created_at": n.created_at} for n in
                  db.scalars(select(TrustNote).where(TrustNote.account_id == acc.id).order_by(TrustNote.id.desc()))]
         out["ngos" if acc.role == "ngo" else "restaurants"].append(
-            {"account_id": acc.id, "name": acc.display_name, **trust_for(db, acc), "notes": notes})
+            {"account_id": acc.id, "name": acc.display_name, **trust_for(db, acc), **history(db, acc.id, host=True), "notes": notes})
     return out
 
 
@@ -152,14 +157,21 @@ def add_note(db: Session, account: Account, author_id: str | None, note: str) ->
     return rec
 
 
-# ---------------------------------------------------------------- API (host only)
+# ---------------------------------------------------------------- API (private profile and host reviews)
 
 class NoteIn(BaseModel):  # module level, so FastAPI can resolve it as the request body
     note: str = Field(min_length=2, max_length=2000)
     author_id: str | None = Field(default=None, max_length=32)
 
 
-def build_router(*, get_db, require_admin):
+class DecisionIn(BaseModel):
+    revision: int
+    decision: str
+    explanation: str = Field(min_length=3, max_length=500)
+    reviewer: str
+
+
+def build_router(*, get_db, require_admin, caller_portal, own_account):
     r = APIRouter(prefix="/internal/trust")
 
     def subject(db: Session, account_id: str) -> Account:
@@ -172,10 +184,23 @@ def build_router(*, get_db, require_admin):
     def all_scores(_: str = Depends(require_admin), db: Session = Depends(get_db)):
         return overview(db)
 
+    @r.get("/profile/{account_id}")
+    def profile(account_id: str, portal: str = Depends(caller_portal), db: Session = Depends(get_db)):
+        own_account(db, account_id, portal)
+        from .listings import expire_due
+        expire_due(db)
+        db.commit()
+        return {**summary(db, account_id), **history(db, account_id)}
+
+    @r.post("/reviews/{outcome_id}")
+    def decide(outcome_id: int, body: DecisionIn, _: str = Depends(require_admin), db: Session = Depends(get_db)):
+        return review(db, outcome_id, **body.model_dump())
+
     @r.get("/{account_id}")
     def one(account_id: str, _: str = Depends(require_admin), db: Session = Depends(get_db)):
         acc = subject(db, account_id)
-        return {"account_id": acc.id, "name": acc.display_name, "role": acc.role, **trust_for(db, acc)}
+        return {"account_id": acc.id, "name": acc.display_name, "role": acc.role,
+                **trust_for(db, acc), **history(db, acc.id, host=True)}
 
     @r.post("/{account_id}/notes", status_code=201)
     def note(account_id: str, body: NoteIn, _: str = Depends(require_admin), db: Session = Depends(get_db)):

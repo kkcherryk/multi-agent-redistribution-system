@@ -95,6 +95,62 @@
   }
 
   // Renders the action area for one pickup according to its assignment status.
+  function disposalDialog(ui, food, save, onSaved) {
+    const dialog = ui.el("dialog", { class: "disposal", "aria-labelledby": "disposal-title" });
+    const form = ui.el("form", {});
+    const reason = ui.el("textarea", { id: "disposal-reason", rows: "2", maxlength: "500",
+      placeholder: "Type a reason or select one or more below" });
+    const error = ui.el("div", { class: "msg err", role: "alert" });
+    const choices = ui.el("fieldset", { class: "disposal-reasons", "aria-label": "Common disposal reasons" });
+    const selected = new Set();
+    for (const label of ["Spoilt", "Foul smell", "Visible mould", "Contaminated", "Expired", "Damaged packaging"]) {
+      const choice = ui.el("button", { type: "button", "aria-pressed": "false" }, label);
+      choice.addEventListener("click", () => {
+        if (selected.has(label)) selected.delete(label);
+        else selected.add(label);
+        choice.setAttribute("aria-pressed", String(selected.has(label)));
+        error.textContent = "";
+      });
+      choices.append(choice);
+    }
+    const buttons = ui.el("div", { class: "disposal-actions" });
+    const cancel = ui.el("button", { type: "button" }, "Cancel");
+    const confirm = ui.el("button", { type: "submit" }, "Record as disposed");
+    buttons.append(cancel, confirm);
+    form.append(ui.el("h2", { id: "disposal-title" }, "Record disposal"),
+      ui.el("strong", {}, food), ui.el("label", { for: reason.id }, "Why was this food disposed of?"),
+      reason, choices, error, buttons);
+    dialog.append(form);
+    cancel.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("cancel", (event) => { if (confirm.disabled) event.preventDefault(); });
+    dialog.addEventListener("close", () => dialog.remove());
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (confirm.disabled) return;
+      const record = [...selected, reason.value.trim()].filter(Boolean).join(", ");
+      if (!record || record.length > 500) {
+        error.textContent = record ? "Shorten the combined reason to 500 characters." : "Select or type a reason for disposal.";
+        reason.focus();
+        return;
+      }
+      error.textContent = "";
+      choices.disabled = cancel.disabled = confirm.disabled = reason.readOnly = true;
+      confirm.textContent = "Saving…";
+      try {
+        await save(record);
+      } catch (e) {
+        error.textContent = e.message;
+        choices.disabled = cancel.disabled = confirm.disabled = reason.readOnly = false;
+        confirm.textContent = "Record as disposed";
+        return;
+      }
+      dialog.close();
+      await onSaved();
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
   function actions(ui, it, reload) {
     const wrap = ui.el("div", { style: "margin-top:8px" });
     const msg = ui.el("div", { class: "msg" });
@@ -156,11 +212,9 @@
       const store = ui.el("button", { type: "button" }, "Store at NGO for later");
       store.addEventListener("click", run(() => post(ui, `${base}/store`, {})));
       const dispose = ui.el("button", { type: "button", class: "small danger" }, "Record as disposed");
-      dispose.addEventListener("click", run(async () => {
-        const reason = prompt("Why was this food disposed?");
-        if (!reason) throw new Error("A reason is needed to record disposal.");
-        return post(ui, `${base}/dispose`, { reason });
-      }));
+      dispose.addEventListener("click", () => disposalDialog(ui, it.food_type,
+        reason => post(ui, `${base}/dispose`, { reason }),
+        () => reload().catch(e => { msg.textContent = e.message; msg.className = "msg err"; })));
       row.append(store, dispose);
       form.append(g, deliver, row);
       wrap.append(form);

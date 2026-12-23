@@ -25,7 +25,23 @@ def add_document_expiry(connection: Connection) -> None:
         connection.execute(text("ALTER TABLE documents ADD COLUMN expiry_status VARCHAR(20)"))
 
 
-UPGRADES = (baseline, add_dispatch_policy, add_document_expiry)
+def add_trust_history(connection: Connection) -> None:
+    from sqlalchemy.orm import Session
+    from .models import Account, TrustBalance, TrustOutcome, TrustChange, TrustReview
+    from .trust import _ngo_history, _restaurant_history
+
+    for model in (TrustBalance, TrustOutcome, TrustChange, TrustReview):
+        model.__table__.create(connection, checkfirst=True)
+    # Freeze the original estimate once, under the migration lock.
+    with Session(bind=connection) as db:
+        for account in db.scalars(select(Account).where(Account.role.in_(("ngo", "restaurant")))):
+            history = _ngo_history if account.role == "ngo" else _restaurant_history
+            score = history(db, account.id)["score"]
+            db.add(TrustBalance(account_id=account.id, opening=score, score=score))
+        db.flush()
+
+
+UPGRADES = (baseline, add_dispatch_policy, add_document_expiry, add_trust_history)
 
 
 def migrate(engine: Engine) -> None:

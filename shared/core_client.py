@@ -193,6 +193,12 @@ class CoreClient:
         return self._request("POST", f"/internal/listings/{listing_id}/escalate")
 
     # ---- Phase 7: trust assessment (host only)
+    def own_trust(self, account_id: str) -> dict:
+        return self._request("GET", f"/internal/trust/profile/{account_id}")
+
+    def review_trust(self, outcome_id: int, **fields) -> dict:
+        return self._request("POST", f"/internal/trust/reviews/{outcome_id}", json=fields)
+
     def trust_overview(self) -> dict:
         return self._request("GET", "/internal/trust")
 

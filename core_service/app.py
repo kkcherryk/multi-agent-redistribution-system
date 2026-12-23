@@ -367,7 +367,8 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     app.include_router(build_learned_router(get_db=get_db, require_admin=require_admin, policy_path=policy_path))
 
     # ------------------------------------------------------------------ Phase 7: trust assessment
-    app.include_router(trust.build_router(get_db=get_db, require_admin=require_admin))
+    app.include_router(trust.build_router(get_db=get_db, require_admin=require_admin,
+                                          caller_portal=caller_portal, own_account=own_account))
 
     # ------------------------------------------------------------------ host assistant ("Ask the system")
     from . import assistant

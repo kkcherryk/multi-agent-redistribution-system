@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from core_service.models import Handover
 from core_service.trust import beta_score, bid_trust_penalty, confidence
 from tests.conftest import svc
-from tests.test_fulfilment import collect
+from tests.test_fulfilment import act, collect, recipient
 from tests.test_listings import now, post, world  # noqa: F401  (world is a fixture)
 
 
@@ -39,7 +39,9 @@ def finish(ngo, rest, how="store", qty=40, **post_over):
         return lid
     notes = None if qty == 40 else "short"
     collect(ngo, lid, qty=qty, **({"notes": notes} if notes else {}))
-    if how == "dispose":
+    if how == "deliver":
+        assert act(ngo, lid, "deliver", recipient_id=recipient(ngo), received_by="Manager").status_code == 200
+    elif how == "dispose":
         ngo.post(f"/api/pickups/{lid}/dispose", json={"reason": "fell over"})
     else:
         ngo.post(f"/api/pickups/{lid}/store", json={})
@@ -68,12 +70,13 @@ def test_ngo_score_reasons_and_flags(world):
     finish(ngo, rest, how="release")
     finish(ngo, rest, how="dispose")
     row = trust_row(world, "NGO near@example.org")
-    assert row["score"] == pytest.approx(beta_score(2, 3)) and row["confidence"] == "medium"
+    assert row["score"] == 50  # storage alone and disputed releases/disposal are neutral
+    assert row["historical_reliability"] == pytest.approx(beta_score(2, 3)) and row["confidence"] == "medium"
     assert "2 of 5 finished pickups delivered or stored" in row["reasons"]
     assert "2 pickups given back before collection" in row["reasons"]
     assert "1 collected pickup had to be disposed" in row["reasons"]
     assert any("given back in the last 7 days" in f for f in row["flags"])
-    assert not any("Low score" in f for f in row["flags"])  # 42.9 is above the 40 threshold
+    assert not any("Low score" in f for f in row["flags"])
 
 
 def test_restaurant_score_from_food_checks(world):
@@ -86,7 +89,8 @@ def test_restaurant_score_from_food_checks(world):
     lid = post(rest).json()["id"]
     rest.post(f"/api/listings/{lid}/cancel")
     row = trust_row(world, "Green Bowl Kitchen")
-    assert row["score"] == pytest.approx(beta_score(1, 3.5)) and row["events"] == 4.5
+    assert row["score"] == 53  # full donation only
+    assert row["historical_reliability"] == pytest.approx(beta_score(1, 3.5)) and row["events"] == 4.5
     assert "1 of 5 food checks matched the listing" in row["reasons"]
     assert any("cancelled by the restaurant (not counted" in r for r in row["reasons"])
     assert any("3 rejections in the last 7 days" in f for f in row["flags"])
@@ -132,8 +136,8 @@ def test_negotiation_round_messages(world):
 def test_trust_breaks_a_tie_in_travel_time(core_app, world):
     twin = world["make_ngo"]("twin@example.org")          # same base, no history
     ngo, rest = world["ngo"], world["rest"]
-    for _ in range(3):
-        finish(ngo, rest)                                   # main agent builds a good record
+    for i in range(3):
+        finish(ngo, rest, how="deliver", food_type=f"Donation {i}")
     with sessionmaker(core_app.state.engine)() as s:      # ...more than 24 h ago (no fairness penalty)
         for h in s.query(Handover).all():
             h.created_at = now() - timedelta(days=2)
@@ -142,18 +146,20 @@ def test_trust_breaks_a_tie_in_travel_time(core_app, world):
     main_rec = ngo.get("/api/feed").json()["listings"][0]["recommended"]
     twin_rec = twin.get("/api/feed").json()["listings"][0]["recommended"]
     assert main_rec["rank"] == 1 and twin_rec["rank"] == 2
-    assert "trust 80" in main_rec["reason"] and "trust 50" in twin_rec["reason"]
+    assert "trust 59" in main_rec["reason"] and "trust 50" in twin_rec["reason"]
 
 
 def test_low_trust_never_removes_an_agent(world):
     ngo, rest = world["ngo"], world["rest"]
     for _ in range(5):
-        finish(ngo, rest, how="release")                   # poor record: 0 of 5
+        lid = post(rest).json()["id"]
+        ngo.post(f"/api/listings/{lid}/accept")
+        assert act(ngo, lid, "release").status_code == 200
     post(rest, food_type="Upma")
     rec = ngo.get("/api/feed").json()["listings"][0]["recommended"]
     assert rec is not None and rec["rank"] == 1           # still recommended: trust is a nudge, not a veto
     row = trust_row(world, "NGO near@example.org")
-    assert row["score"] == pytest.approx(14.3) and any("Low score" in f for f in row["flags"])
+    assert row["score"] == 25 and any("Low score" in f for f in row["flags"])
 
 
 def test_expired_pickup_counts_against_the_agent(core_app, world):
@@ -165,4 +171,5 @@ def test_expired_pickup_counts_against_the_agent(core_app, world):
         s.commit()
     row = trust_row(world, "NGO near@example.org")
     assert "1 accepted pickup expired before collection" in row["reasons"]
-    assert row["score"] == pytest.approx(beta_score(0, 1))
+    assert row["score"] == 40
+    assert row["historical_reliability"] == pytest.approx(beta_score(0, 1))
