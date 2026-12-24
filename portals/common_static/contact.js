@@ -88,7 +88,7 @@
     form.append(text, go);
     sheet.append(top, log, form, msg); wrap.append(sheet); document.body.append(wrap);
 
-    let timer, shown = "", closed = false;
+    let timer, shown = "", closed = false, over = false;
     const close = () => {
       closed = true; clearTimeout(timer); wrap.remove(); document.removeEventListener("keydown", onKey);
       if (before && before.isConnected) before.focus();
@@ -104,6 +104,18 @@
     document.addEventListener("keydown", onKey);
     x.addEventListener("click", close);
     wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+
+    // The pickup was given back, cancelled or handed to someone else while this window was open.
+    function ended() {
+      if (over || closed) return;
+      over = true; clearTimeout(timer);
+      text.disabled = go.disabled = true;
+      form.hidden = true; form.style.display = "none";
+      log.querySelector(".empty")?.remove();
+      msg.textContent = "This pickup has ended, so the chat is closed."; msg.className = "msg"; msg.style.paddingTop = "12px";
+      x.focus();
+      window.dispatchEvent(new Event("frs-pickup-ended"));   // the page drops the old pickup
+    }
 
     function show(d) {
       title.textContent = d.other.name;
@@ -127,11 +139,16 @@
       try {
         if (!document.hidden || !shown) {
           const d = await ui.api(`/listings/${listingId}/chat`);
-          if (closed) return;
+          if (closed || over) return;
           show(d);
           if (msg.dataset.net) { msg.textContent = ""; delete msg.dataset.net; }
         }
-      } catch (e) { if (closed) return; msg.textContent = e.message; msg.className = "msg err"; msg.dataset.net = "1"; }
+      } catch (e) {
+        if (closed || over) return;
+        if (e.status === 404) return ended();
+        msg.textContent = e.message; msg.className = "msg err"; msg.dataset.net = "1";
+      }
+      if (over) return;
       timer = setTimeout(poll, POLL_MS);
     }
     form.addEventListener("submit", async (e) => {
@@ -142,7 +159,10 @@
       try {
         const d = await ui.api(`/listings/${listingId}/chat`, { method: "POST", body: JSON.stringify({ body }) });
         text.value = ""; show(d); log.scrollTop = log.scrollHeight;
-      } catch (err) { msg.textContent = err.message; msg.className = "msg err"; }
+      } catch (err) {
+        if (err.status === 404) return ended();
+        msg.textContent = err.message; msg.className = "msg err";
+      }
       go.disabled = false; text.focus();
     });
     text.addEventListener("keydown", (e) => {

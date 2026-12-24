@@ -200,6 +200,7 @@
     }
     loadList().catch((e) => list.replaceChildren(ui.el("p", { class: "msg err" }, e.message)));
     clearInterval(timer);
+    window.addEventListener("frs-pickup-ended", () => loadList().catch(() => {}));
     timer = setInterval(() => loadList().catch(() => {}), 20000);  // pick up "NGO assigned" without reloading
   });
 })();

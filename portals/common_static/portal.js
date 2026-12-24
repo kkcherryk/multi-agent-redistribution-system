@@ -16,7 +16,7 @@
     if (!res.ok) {
       let detail = body.detail;
       if (Array.isArray(detail)) detail = detail.map((d) => (d.loc || []).slice(-1)[0] + ": " + d.msg).join("; ");
-      throw new Error(detail || "Request failed (" + res.status + ")");
+      throw Object.assign(new Error(detail || "Request failed (" + res.status + ")"), { status: res.status });
     }
     return body;
   }

@@ -58,7 +58,8 @@
     feedPanel.append(title, sub, feed);
     root.append(needsPanel(ui), pickPanel, feedPanel);
 
-    let busy = false;
+    let busy = false, live = [];                     // live: ids of the pickups on the page that are in progress
+    const inProgress = (rows) => rows.filter((m) => window.FRSPickups.busyStatuses.includes(m.status)).map((m) => m.id);
     // full=true also redraws pickups, storage and recipients (after an action or on first load); the 15-second
     // timer only refreshes the nearby-food list so it never wipes a form the agent is filling in.
     async function load(full = true) {
@@ -66,10 +67,16 @@
       if (full) {
         const [mine, stock] = await Promise.all([ui.api("/pickups"), ui.api("/storage"),
                                                  window.FRSPickups.refreshRecipients(ui)]);
-        busy = mine.some((m) => window.FRSPickups.busyStatuses.includes(m.status));  // delivering: only food on the way
+        live = inProgress(mine);
+        busy = live.length > 0;                      // delivering: only food on the way
         window.FRSPickups.render(ui, picks, mine, () => load(true), mapLink);
         if (window.FRSStorageRender) window.FRSStorageRender(stock);
-      } else if (busy) window.FRSContact.refresh(await ui.api("/pickups"));  // new chat messages
+      } else if (busy) {
+        const mine = await ui.api("/pickups"), now = inProgress(mine);
+        const typing = picks.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+        if (!typing && live.some((id) => !now.includes(id))) return load(true);  // a pickup ended: take it off the page
+        window.FRSContact.refresh(mine);             // new chat messages
+      }
       const available = acc.badges && acc.badges.availability && acc.badges.availability.label === "Available";
       sub.textContent = data.id_blocked ? "No pickups for now: " + data.id_blocked + "." : (busy ? "" : `Food within ${data.radius_km} km of your NGO, nearest first. `) +
         (!available ? "You are Unavailable - switch to Available below to accept pickups."
@@ -111,6 +118,7 @@
       }
     }
     window.FRSFeedReload = () => load(true);
+    window.addEventListener("frs-pickup-ended", () => load(false).catch(() => {}));
     load().catch((e) => feed.replaceChildren(ui.el("p", { class: "msg err" }, e.message)));
     clearInterval(timer);
     timer = setInterval(() => load(false).catch(() => {}), 15000);
