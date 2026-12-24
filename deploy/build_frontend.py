@@ -13,6 +13,7 @@ from portals.security import PAGE_CSP, SECURITY_HEADERS
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "deploy" / "public"
+CONF = ROOT / "firebase.json"
 
 
 def build(backend: str) -> None:
@@ -32,11 +33,7 @@ def build(backend: str) -> None:
         (dest / "deploy.js").write_text(f"window.FRS_DEPLOY = {cfg};\n", encoding="utf-8")
         where = "/" if dest == OUT else f"/{dest.name}/"
         tags = f'<script src="{where}deploy.js"></script>\n<script src="/bridge.js"></script>\n'
-        # the policy goes in the page; frame-ancestors only works as a header, where X-Frame-Options covers it
-        csp = (LANDING_CSP if app == "landing" else PAGE_CSP).replace("; frame-ancestors 'none'", "")
-        csp = csp.replace("connect-src 'self'", f"connect-src 'self' {backend}")
-        assert text.count("</head>") == text.count("<head>") == 1
-        text = text.replace("<head>", f'<head><meta http-equiv="Content-Security-Policy" content="{csp}">')
+        assert text.count("</head>") == 1
         (dest / "index.html").write_text(text.replace("</head>", tags + "</head>"), encoding="utf-8")
 
     page(ROOT / "landing/static", OUT, "landing", "/static/", "/")
@@ -44,10 +41,17 @@ def build(backend: str) -> None:
     for portal, folder in (("admin", "host"), ("restaurant", "restaurant"), ("ngo", "ngo")):
         page(ROOT / f"portals/{portal}/static", OUT / folder, portal, "/static/portal/", f"/{folder}/")
 
+    # The policy is a header, not a <meta> tag: with the tag, Chrome and Edge download the scripts one by one.
+    def policy(csp: str) -> list[dict]:
+        return [{"key": "Content-Security-Policy",
+                 "value": csp.replace("connect-src 'self'", f"connect-src 'self' {backend}")}]
+
     headers = [{"key": k, "value": v} for k, v in {**SECURITY_HEADERS, "Cache-Control": "no-cache"}.items()]
-    conf = {"hosting": {"public": "deploy/public", "trailingSlash": True,
-                        "headers": [{"source": "**", "headers": headers}]}}
-    (ROOT / "firebase.json").write_text(json.dumps(conf, indent=2) + "\n", encoding="utf-8")
+    rules = [{"source": "**", "headers": headers}]
+    rules += [{"source": s, "headers": policy(LANDING_CSP)} for s in ("/", "/index.html", "/receive/**")]
+    rules += [{"source": f"/{f}/**", "headers": policy(PAGE_CSP)} for f in ("host", "restaurant", "ngo")]
+    conf = {"hosting": {"public": "deploy/public", "trailingSlash": True, "headers": rules}}
+    CONF.write_text(json.dumps(conf, indent=2) + "\n", encoding="utf-8")
     print("built", OUT)
 
 

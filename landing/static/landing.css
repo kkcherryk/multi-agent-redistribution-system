@@ -64,6 +64,7 @@ em{font-style:normal;color:var(--green)}
 .hero h1{font-size:clamp(2.5rem,5.6vw,4.4rem);font-weight:700;color:var(--blue-ink);letter-spacing:-.01em}
 .script{font-family:"Caveat",cursive;color:var(--green-d);font-size:1.3em;line-height:1}
 .lead{font-size:1.12rem;color:#4b5560;margin:20px 0 32px}
+.hero .lead{max-width:470px}
 .cta-row{display:flex;gap:14px;flex-wrap:wrap}
 .hero-dots{position:absolute;z-index:3;bottom:36px;left:50%;transform:translateX(-50%);display:flex;gap:8px}
 .hero-dots i{width:9px;height:9px;border-radius:9px;background:rgba(18,60,94,.25);transition:width .4s,background .4s}

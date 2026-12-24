@@ -20,7 +20,7 @@ button.active{border-color:var(--accent);color:var(--accent);font-weight:600}
 .status.under_review,.status.on_hold{color:#b54708;border-color:#b54708}
 .status.declined{color:var(--err);border-color:var(--err)}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}dt{color:var(--muted)}dd{margin:0}
-.table-wrap{overflow-x:auto}
+.table-wrap{overflow-x:auto}@media(min-width:701px){.table-wrap :is(th,td){white-space:normal;overflow-wrap:break-word}.table-wrap :is(td .status,td .badge,td button){white-space:nowrap}}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
 th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:600}
 .hidden{display:none}

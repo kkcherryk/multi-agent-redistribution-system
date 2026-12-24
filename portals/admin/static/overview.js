@@ -89,7 +89,7 @@
   async function drawHealth(ui) {
     const box = $("ov-health"), badge = $("ov-health-badge");
     const [sys, ai] = await Promise.all([ui.api("/agent-system").catch(() => null), ui.api("/ai-coordinator").catch(() => null)]);
-    const LABEL = { logistics: "Logistics agent", backup: "Backup agent", "ngo-agents": "NGO agents", housekeeping: "Housekeeping" };
+    const LABEL = { logistics: "Logistics agent", backup: "Backup agent", "ngo-agents": "NGO agents", "early-warning": "Early-warning agent", housekeeping: "Housekeeping" };
     const rows = [["Core and database", sys ? "ok" : "err", sys ? "Responding" : "Not reachable"]];
     for (const a of (sys ? sys.agents : [])) {
       const fresh = a.last_tick && Date.now() - new Date(a.last_tick) < 120000;

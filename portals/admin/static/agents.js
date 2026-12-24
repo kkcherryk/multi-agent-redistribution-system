@@ -225,7 +225,7 @@
   function drawCards() {
     const box = $("agents-status");
     box.replaceChildren();
-    const LABEL = { logistics: "Logistics agent", backup: "Backup collection agent", "ngo-agents": "NGO agents", housekeeping: "Housekeeping" };
+    const LABEL = { logistics: "Logistics agent", backup: "Backup collection agent", "ngo-agents": "NGO agents", "early-warning": "Early-warning agent", housekeeping: "Housekeeping" };
     for (const a of data.agents) {
       const fresh = a.last_tick && Date.now() - new Date(a.last_tick) < 120000;
       const c = ui.el("div", { class: "agent-card" });
