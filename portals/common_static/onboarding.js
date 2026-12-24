@@ -22,6 +22,12 @@
     declined: "Your application was declined. Contact the project team if you think this is a mistake.",
   };
 
+  // a new account sees only its application, so say what is still to come
+  const AFTER_APPROVAL = {
+    restaurant: "After the host approves you, you can post surplus food and follow its pickup on this page.",
+    ngo: "After the host approves you, nearby food, your pickups and your storage will appear on this page.",
+  };
+
   let ui, root, role;
 
   function section(title) {
@@ -163,6 +169,7 @@
       c.append(ui.el("strong", {}, "Message from the host: "), document.createTextNode(latest.note));
       st.append(c);
     }
+    if (["applicant", "under_review", "on_hold"].includes(ob.status)) st.append(ui.el("div", { class: "callout" }, AFTER_APPROVAL[role]));
     const idc = ob.id_check;  // NGO representative ID expiry (read from the picture)
     const day = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-GB");
     if (idc && ob.status === "verified") {
