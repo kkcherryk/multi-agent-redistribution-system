@@ -107,6 +107,24 @@
   }
 
   // "Food delivered" popup with ribbons, shown after the server has saved the handover.
+  // The list of recipients. With none added yet it says so, and a button opens the form to add one
+  // (an empty list would only open as a thin line).
+  function recipientPicker(ui, options, label) {
+    const [rw, rec] = select(ui, options.length ? options : [["", "No recipients yet."]], label);
+    if (!options.length) {
+      rec.disabled = true;
+      const add = ui.el("button", { type: "button", class: "small", style: "margin-top:8px" }, "Add recipient");
+      add.addEventListener("click", () => {
+        const first = document.querySelector("#recipient-form input");
+        if (!first) return;
+        first.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        first.focus({ preventScroll: true });
+      });
+      rw.append(add);
+    }
+    return [rw, rec];
+  }
+
   function celebrateDelivery(recipientId, what) {
     if (!window.FRSCelebrate) return;
     const r = recipients.find((x) => String(x.id) === String(recipientId));
@@ -246,7 +264,7 @@
       form.append(ui.el("strong", {}, "Hand over the food"));
       if (!recipients.length) form.append(ui.el("p", { class: "note" }, "Add a recipient below (orphanage, shelter, old-age home…) to deliver food, or store it at the NGO."));
       const g = ui.el("div", { class: "grid2" });
-      const [rw, rec] = select(ui, recipients.map((r) => [r.id, `${r.name} (${KIND[r.kind]})`]), "Recipient");
+      const [rw, rec] = recipientPicker(ui, recipients.map((r) => [r.id, `${r.name} (${KIND[r.kind]})`]), "Recipient");
       const [bw, by] = input(ui, { maxlength: "120", placeholder: "Name of the person who received it" }, "Received by");
       const proof = codeField(ui, rec);
       g.append(rw, bw, ...proof.parts);
@@ -357,7 +375,7 @@
     recPanel.append(ui.el("h2", {}, "Recipients"));
     const recList = ui.el("div");
     recPanel.append(ui.el("p", { class: "note" }, "Places you deliver food to: orphanages, shelters, old-age homes and so on."), recList);
-    const f = ui.el("form", { class: "grid2" });
+    const f = ui.el("form", { class: "grid2", id: "recipient-form" });
     const [n1, name] = input(ui, { required: "", maxlength: "120" }, "Name");
     const [k1, kind] = select(ui, Object.entries(KIND), "Type");
     const [a1, address] = input(ui, { required: "", maxlength: "300" }, "Address");
@@ -424,7 +442,7 @@
           c.append(ui.el("div", { class: "callout err" }, "Past best-before time - do not distribute. Record it as disposed."));
         } else {
           const g = ui.el("div", { class: "grid2" });
-          const [rw, rec] = select(ui, recipients.map((r) => [r.id, r.name]), "Give to");
+          const [rw, rec] = recipientPicker(ui, recipients.map((r) => [r.id, r.name]), "Give to");
           const [qw, qty] = input(ui, { type: "number", min: "0.1", step: "0.1", value: String(s.remaining_quantity) }, `Quantity (${s.unit})`);
           const [bw, by] = input(ui, { maxlength: "120" }, "Received by");
           const proof = codeField(ui, rec);
