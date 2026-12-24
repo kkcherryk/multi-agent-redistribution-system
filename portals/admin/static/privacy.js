@@ -2,7 +2,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const LABELS = {
-    location_pings: "Pickup movement trails", stale_locations: "Last position of agents who stopped sharing",
+    pickup_messages: "Chat between a restaurant and an NGO", location_pings: "Pickup movement trails", stale_locations: "Last position of agents who stopped sharing",
     read_notifications: "Read notifications", unread_notifications: "Unread notifications",
     agent_messages: "Agent-to-agent messages", sign_in_events: "Sign-in records",
   };

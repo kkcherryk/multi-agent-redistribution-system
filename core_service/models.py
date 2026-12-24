@@ -548,6 +548,20 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 
 
+class PickupMessage(Base):
+    """One chat message between the restaurant and the NGO on a pickup (pickup_chat.py)."""
+
+    __tablename__ = "pickup_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    listing_id: Mapped[str] = mapped_column(ForeignKey("food_listings.id", ondelete="CASCADE"), index=True)
+    assignment_id: Mapped[str] = mapped_column(String(32), index=True)  # no key: a given-back assignment is deleted
+    sender_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    body: Mapped[str] = mapped_column(String(500))
+    read_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+
 class TrustBalance(Base):
     __tablename__ = "trust_balances"
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), primary_key=True)

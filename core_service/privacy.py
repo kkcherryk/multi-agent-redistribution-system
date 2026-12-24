@@ -23,7 +23,7 @@ from . import files
 from .agents.runtime import Agent
 from .models import (Account, AccountStatus, AgentLocation, AgentMessage, Assignment, AssignmentStatus,
                      BackupVolunteer, Document, Event, FoodListing, ListingStatus, LocationPing, NgoProfile,
-                     HelpTicket, Notification, PushSubscription, Recipient, RestaurantProfile, Review, StorageItem, TrustChange, TrustNote, utcnow)
+                     HelpTicket, Notification, PickupMessage, PushSubscription, Recipient, RestaurantProfile, Review, StorageItem, TrustChange, TrustNote, utcnow)
 from .onboarding import profile_dict
 from .schemas import AccountOut
 
@@ -32,12 +32,15 @@ RETENTION_DAYS = {
     "stale_locations": 1,         # last known position of an agent who stopped sharing
     "read_notifications": 30,
     "unread_notifications": 90,
+    "pickup_messages": 30,        # restaurant-NGO chat on a pickup
     "agent_messages": 90,         # agent-to-agent audit trail
     "sign_in_events": 90,         # auth.login / auth.failed
 }
 RULES = [
     "Phone numbers are shared only between the restaurant and the NGO agent on a pickup, and only while that "
     "pickup is in progress. The host always sees them.",
+    "The restaurant and the NGO on a pickup see each other's trust score and can chat while it is in progress. Only "
+    "they can read the chat; it is deleted after 30 days. An account's own messages are part of its data export.",
     "An exact restaurant address is shown to NGO agents only for food they are allowed to see (nearby, verified).",
     "Live location is shared only while the agent is available or on a pickup, and stops when they go off duty.",
     "Failed sign-ins record only the email domain, never the full address or the password.",
@@ -63,6 +66,7 @@ def purge(db: Session) -> dict:
             Notification.read_at.is_not(None), Notification.created_at < days("read_notifications"))),
         "unread_notifications": db.execute(delete(Notification).where(
             Notification.read_at.is_(None), Notification.created_at < days("unread_notifications"))),
+        "pickup_messages": db.execute(delete(PickupMessage).where(PickupMessage.created_at < days("pickup_messages"))),
         "agent_messages": db.execute(delete(AgentMessage).where(AgentMessage.created_at < days("agent_messages"))),
         "sign_in_events": db.execute(delete(Event).where(Event.type.in_(("auth.login", "auth.failed")),
                                                          Event.created_at < days("sign_in_events"))),
@@ -116,6 +120,7 @@ def export_account(db: Session, account: Account) -> dict:
         "trust_notes": _rows(db.scalars(select(TrustNote).where(TrustNote.account_id == aid))),
         "notifications": _rows(db.scalars(select(Notification).where(Notification.account_id == aid))),
         "phones_with_alerts": _rows(db.scalars(select(PushSubscription).where(PushSubscription.account_id == aid))),
+        "pickup_messages_sent": _rows(db.scalars(select(PickupMessage).where(PickupMessage.sender_id == aid))),
         "help_tickets": _rows(db.scalars(select(HelpTicket).where(HelpTicket.raised_by == aid))),
         "events": _rows(db.scalars(select(Event).where(or_(Event.actor_id == aid, Event.subject_id == aid))
                                    .order_by(Event.id).limit(2000))),
@@ -153,7 +158,8 @@ def erase_account(db: Session, account: Account, *, upload_dir: Path, host_id: s
     for model, col in ((Document, Document.account_id), (AgentLocation, AgentLocation.agent_id),
                        (LocationPing, LocationPing.agent_id), (Notification, Notification.account_id),
                        (BackupVolunteer, BackupVolunteer.agent_id), (TrustNote, TrustNote.account_id),
-                       (HelpTicket, HelpTicket.raised_by), (PushSubscription, PushSubscription.account_id)):
+                       (HelpTicket, HelpTicket.raised_by), (PickupMessage, PickupMessage.sender_id),
+                       (PushSubscription, PushSubscription.account_id)):
         db.execute(delete(model).where(col == aid))
     rp = db.get(RestaurantProfile, aid)
     if rp:

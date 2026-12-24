@@ -48,6 +48,15 @@ def create_restaurant_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAP
         return document_response(*core.listing_photo(listing_id, viewer_id=account["id"]))
 
 
+    # ---- Chat with the other side of a pickup
+    @app.get("/api/listings/{listing_id}/chat")
+    def chat_messages(listing_id: str, account: dict = Depends(me)):
+        return core.chat_messages(listing_id, account["id"])
+
+    @app.post("/api/listings/{listing_id}/chat", status_code=201)
+    def send_chat_message(listing_id: str, body: dict, account: dict = Depends(me)):
+        return core.send_chat_message(listing_id, account["id"], body)
+
     # ---- Help button (top right): report a problem with an order to the support team
     @app.get("/api/help")
     def my_help(account: dict = Depends(me)):

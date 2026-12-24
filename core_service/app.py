@@ -401,12 +401,13 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
                                                   backup_agent=runtime.get("backup")))
 
     # ------------------------------------------------------------------ proof of delivery, needs, records, phone alerts
-    from . import donation_api, push, receivers
+    from . import donation_api, pickup_chat, push, receivers
     app.include_router(receivers.build_router(get_db=get_db, require_admin=require_admin))
     app.include_router(donation_api.build_router(get_db=get_db, caller_portal=caller_portal,
                                                  radius_km=match_radius_km))
     app.include_router(build_risk_router(get_db=get_db, require_admin=require_admin,
                                          agent=runtime.get("early-warning")))
+    app.include_router(pickup_chat.build_router(get_db=get_db, caller_portal=caller_portal))
     app.include_router(push.build_router(get_db=get_db, caller_portal=caller_portal, pusher=pusher))
 
     # ------------------------------------------------------------------ public impact totals (landing page)

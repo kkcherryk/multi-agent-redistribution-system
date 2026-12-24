@@ -310,10 +310,12 @@
     const r = it.restaurant;
     const meta = ui.el("div", { class: "meta" });
     meta.append(`${r.name}, ${r.address} (`, mapLink(ui, it.latitude, it.longitude, "map"),
-                `)${r.contact_name ? " · contact " + r.contact_name : ""}${r.phone ? " · " + r.phone : ""}`);
+                ")");
     b.append(meta, ui.el("div", { class: "meta" }, `Best before ${fmt(it.expires_at)}${it.pickup_notes ? " · " + it.pickup_notes : ""}`));
     b.append(summary(ui, it));
     if (live) {
+      b.append(window.FRSContact.box(ui, { listingId: it.id, name: r.name, person: r.contact_name, phone: r.phone,
+                                           trust: r.trust, unread: it.chat_unread }));
       const routeBox = ui.el("div", { class: "card", style: "margin-top:8px" });
       routeBox.append(ui.el("span", { class: "note" }, "Planning route…"));
       b.append(routeBox, actions(ui, it, reload));

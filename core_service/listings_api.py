@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import listings
+from . import listings, pickup_chat
 from .models import Account, Assignment, FoodListing, ListingStatus, RestaurantProfile
 
 
@@ -142,7 +142,8 @@ def build_router(*, get_db, caller_portal, require_admin, upload_dir: Path, radi
         rprofile = db.get(RestaurantProfile, listing.restaurant_id)
         in_progress = listing.status in ListingStatus.IN_PROGRESS  # privacy rule: contact only while working on it
         view["restaurant"].update(phone=restaurant.phone if restaurant and in_progress else None,
-                                  contact_name=rprofile.applicant_name if rprofile else None)
+                                  contact_name=rprofile.applicant_name if rprofile else None,
+                                  trust=pickup_chat.trust_badge(db, listing.restaurant_id) if in_progress else None)
         return view
 
     # -------------------------------------------------------------- shared / host

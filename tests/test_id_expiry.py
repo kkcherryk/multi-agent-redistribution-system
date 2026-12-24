@@ -42,14 +42,14 @@ def test_no_key_means_no_check(monkeypatch):
 
 
 def test_expiry_is_read_on_upload_and_shown(portals, monkeypatch):
-    reads(monkeypatch, "found", date.today() + timedelta(days=400))
+    reads(monkeypatch, "found", id_check.today() + timedelta(days=400))
     c = portals["ngo"]
     c.post("/api/register", json=applicant(email="idread@example.org", name="Id Read"))
     c.put("/api/profile", json={**NGO_PROFILE, "ngo_registration_id": "REG-IDREAD"})
     assert c.post("/api/documents", data={"kind": "representative_id"},
                   files={"file": ("i.png", PNG, "image/png")}).status_code == 201
     d = id_doc(c)[0]
-    assert d["expiry_status"] == "found" and d["expires_on"] == (date.today() + timedelta(days=400)).isoformat()
+    assert d["expiry_status"] == "found" and d["expires_on"] == (id_check.today() + timedelta(days=400)).isoformat()
     # other documents are never sent to the AI
     c.post("/api/documents", data={"kind": "ngo_registration"}, files={"file": ("r.pdf", PDF, "application/pdf")})
     assert all(x["expiry_status"] is None for x in c.get("/api/onboarding").json()["documents"]
@@ -57,7 +57,7 @@ def test_expiry_is_read_on_upload_and_shown(portals, monkeypatch):
 
 
 def test_host_cannot_verify_an_expired_or_unread_id(world, monkeypatch):
-    reads(monkeypatch, "found", date.today() - timedelta(days=3))
+    reads(monkeypatch, "found", id_check.today() - timedelta(days=3))
     old = world["make_ngo"]("oldid@example.org", verified=False, available=False)
     old.post("/api/submit")
     acc = old.get("/api/me").json()["id"]
@@ -73,7 +73,7 @@ def test_host_cannot_verify_an_expired_or_unread_id(world, monkeypatch):
     # the host looks at the picture and sets the date; then the NGO can be verified
     doc = id_doc(blurry)[0]["id"]
     assert world["host"].put(f"/api/documents/{doc}/expiry", json={}).status_code == 422
-    good = (date.today() + timedelta(days=200)).isoformat()
+    good = (id_check.today() + timedelta(days=200)).isoformat()
     assert world["host"].put(f"/api/documents/{doc}/expiry", json={"expires_on": good}).json()["expiry_status"] == "host"
     conflict = {"expires_on": "2020-01-01", "no_expiry": True}
     assert world["host"].put(f"/api/documents/{doc}/expiry", json=conflict).status_code == 422
@@ -92,10 +92,10 @@ def test_verified_ngo_cannot_change_its_id_until_a_week_before(world, core_app):
     ngo = world["ngo"]
     upload = lambda: ngo.post("/api/documents", data={"kind": "representative_id"},  # noqa: E731
                               files={"file": ("new.jpg", JPEG, "image/jpeg")})
-    set_expiry(core_app, ngo, date.today() + timedelta(days=30))
+    set_expiry(core_app, ngo, id_check.today() + timedelta(days=30))
     assert ngo.get("/api/onboarding").json()["id_check"]["status"] == "valid"
     assert upload().status_code == 409  # no edit option while the ID is valid
-    set_expiry(core_app, ngo, date.today() + timedelta(days=5))
+    set_expiry(core_app, ngo, id_check.today() + timedelta(days=5))
     st = ngo.get("/api/onboarding").json()["id_check"]
     assert st["status"] == "renew" and st["can_upload"] is True
     assert upload().status_code == 201
@@ -103,7 +103,7 @@ def test_verified_ngo_cannot_change_its_id_until_a_week_before(world, core_app):
 
 def test_expired_id_blocks_pickups_until_a_new_one_is_added(world, core_app, monkeypatch):
     ngo = world["ngo"]
-    set_expiry(core_app, ngo, date.today() - timedelta(days=1))
+    set_expiry(core_app, ngo, id_check.today() - timedelta(days=1))
     lid = post(world["rest"]).json()["id"]
     feed = ngo.get("/api/feed").json()
     assert feed["listings"] == [] and "expired" in feed["id_blocked"]
@@ -118,7 +118,7 @@ def test_expired_id_blocks_pickups_until_a_new_one_is_added(world, core_app, mon
     assert ngo.post(f"/api/listings/{lid}/accept").status_code == 403
     # the host sets the new ID's date: pickups are allowed again
     newest = id_doc(ngo)[-1]["id"]
-    good = (date.today() + timedelta(days=365)).isoformat()
+    good = (id_check.today() + timedelta(days=365)).isoformat()
     assert world["host"].put(f"/api/documents/{newest}/expiry", json={"expires_on": good}).status_code == 200
     assert ngo.get("/api/feed").json()["id_blocked"] is None
     assert ngo.post(f"/api/listings/{lid}/accept").status_code == 200
@@ -126,7 +126,7 @@ def test_expired_id_blocks_pickups_until_a_new_one_is_added(world, core_app, mon
 
 def test_reminders_are_sent_once(world, core_app):
     ngo = world["ngo"]
-    set_expiry(core_app, ngo, date.today() + timedelta(days=3))
+    set_expiry(core_app, ngo, id_check.today() + timedelta(days=3))
     with sessionmaker(core_app.state.engine)() as s:
         assert id_check.send_reminders(s) == 1
         s.commit()

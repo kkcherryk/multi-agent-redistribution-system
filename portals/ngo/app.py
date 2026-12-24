@@ -121,6 +121,15 @@ def create_ngo_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
         return core.storage_action(item_id, action, account["id"], body)
 
 
+    # ---- Chat with the other side of a pickup
+    @app.get("/api/listings/{listing_id}/chat")
+    def chat_messages(listing_id: str, account: dict = Depends(agent)):
+        return core.chat_messages(listing_id, account["id"])
+
+    @app.post("/api/listings/{listing_id}/chat", status_code=201)
+    def send_chat_message(listing_id: str, body: dict, account: dict = Depends(agent)):
+        return core.send_chat_message(listing_id, account["id"], body)
+
     # ---- Help button (top right): report a problem with an order to the support team
     @app.get("/api/help")
     def my_help(account: dict = Depends(agent)):

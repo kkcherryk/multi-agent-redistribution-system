@@ -69,7 +69,7 @@
         busy = mine.some((m) => window.FRSPickups.busyStatuses.includes(m.status));  // delivering: only food on the way
         window.FRSPickups.render(ui, picks, mine, () => load(true), mapLink);
         if (window.FRSStorageRender) window.FRSStorageRender(stock);
-      }
+      } else if (busy) window.FRSContact.refresh(await ui.api("/pickups"));  // new chat messages
       const available = acc.badges && acc.badges.availability && acc.badges.availability.label === "Available";
       sub.textContent = data.id_blocked ? "No pickups for now: " + data.id_blocked + "." : (busy ? "" : `Food within ${data.radius_km} km of your NGO, nearest first. `) +
         (!available ? "You are Unavailable - switch to Available below to accept pickups."

@@ -166,7 +166,9 @@
         if (it.assignment) {
           const a = it.assignment;
           body.append(ui.el("div", { class: "callout ok" },
-            `Collector: ${a.representative_name} (${a.ngo_name})${a.phone ? " · " + a.phone : ""} - accepted ${fmt(a.accepted_at)}`));
+            `Collector: ${a.representative_name} (${a.ngo_name}) - accepted ${fmt(a.accepted_at)}`));
+          if (["assigned", "collected"].includes(it.status)) body.append(window.FRSContact.box(ui, {
+            listingId: it.id, name: a.ngo_name, person: a.representative_name, phone: a.phone, trust: a.trust, unread: it.chat_unread }));
         }
         if (it.inspection) {
           const i = it.inspection;

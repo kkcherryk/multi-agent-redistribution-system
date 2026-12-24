@@ -276,6 +276,14 @@ class CoreClient:
         return self._request("POST", f"/internal/privacy/accounts/{account_id}/erase",
                              json={"confirm": confirm, "host_id": host_id})
 
+    # ---- chat between the restaurant and the NGO on a pickup
+    def chat_messages(self, listing_id: str, account_id: str) -> dict:
+        return self._request("GET", f"/internal/listings/{listing_id}/chat", params={"account_id": account_id})
+
+    def send_chat_message(self, listing_id: str, account_id: str, body: dict) -> dict:
+        return self._request("POST", f"/internal/listings/{listing_id}/chat", params={"account_id": account_id},
+                             json=body)
+
     # ---- proof of delivery, meals needed, donation records, phone alerts
     def receivers(self) -> list[dict]:
         return self._request("GET", "/internal/receivers")

@@ -369,6 +369,12 @@ def listing_view(db: Session, listing: FoodListing, *, audience: str) -> dict:
                               # Privacy rule: phone numbers only while the pickup is in progress (host: always).
                               "phone": (agent.phone if agent and (audience == "admin" or listing.status in
                                                                   ListingStatus.IN_PROGRESS) else None)}
+        if audience != "admin":  # who is on the other side, only for the two people on this pickup
+            from . import pickup_chat
+            viewer = listing.restaurant_id if audience == "restaurant" else assignment.agent_id
+            view["chat_unread"] = pickup_chat.unread(db, assignment.id, viewer)
+            if audience == "restaurant" and listing.status in ListingStatus.IN_PROGRESS:
+                view["assignment"]["trust"] = pickup_chat.trust_badge(db, assignment.agent_id)
     from .fulfilment import fulfilment_view  # local import: fulfilment depends on this module
     view.update(fulfilment_view(db, listing.id))
     if audience == "admin":

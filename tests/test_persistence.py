@@ -26,7 +26,7 @@ def test_upgrade_existing_database_twice(test_database_url):
         with Session(engine) as db:
             assert db.get(AppSetting, "existing").value == "on"
             assert db.get(DispatchPolicy, 1) is None
-            assert list(db.scalars(select(versions.c.version).order_by(versions.c.version))) == [1, 2, 3, 4, 5]
+            assert list(db.scalars(select(versions.c.version).order_by(versions.c.version))) == [1, 2, 3, 4, 5, 6]
     finally:
         engine.dispose()
 

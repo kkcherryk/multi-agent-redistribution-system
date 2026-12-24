@@ -61,8 +61,14 @@ def add_trust_history(connection: Connection) -> None:
         db.flush()
 
 
+def add_pickup_chat(connection: Connection) -> None:
+    from .models import PickupMessage
+
+    PickupMessage.__table__.create(connection, checkfirst=True)
+
+
 UPGRADES = (baseline, add_dispatch_policy, add_document_expiry, add_trust_history,
-            add_delivery_proof_needs_push)
+            add_delivery_proof_needs_push, add_pickup_chat)
 
 
 def migrate(engine: Engine) -> None:
