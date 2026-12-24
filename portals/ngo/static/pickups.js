@@ -61,6 +61,51 @@
     return [w, s];
   }
 
+  // The receiver's 6-digit code. Shown only for receivers that have one; scanning works where the browser can read QR codes.
+  function codeField(ui, rec) {
+    const [box, code] = input(ui, { inputmode: "numeric", autocomplete: "off", maxlength: "7", placeholder: "6 digits" }, "Receiver's code");
+    const hint = ui.el("div", { class: "note" }, "Ask them to open their page. The code changes every minute.");
+    const none = ui.el("div", { class: "note", style: "grid-column:1/-1" }, "This receiver has no delivery code yet, so the delivery will be marked as not confirmed.");
+    box.append(hint);
+    if ("BarcodeDetector" in window && navigator.mediaDevices) {
+      const scan = ui.el("button", { type: "button", class: "small" }, "Scan the code");
+      scan.addEventListener("click", () => scanCode(ui, (v) => { code.value = v; }));
+      hint.before(scan);
+    }
+    const sync = () => {
+      const r = recipients.find((x) => String(x.id) === rec.value);
+      box.hidden = !(r && r.code_on); none.hidden = !r || r.code_on; code.value = "";
+    };
+    rec.addEventListener("change", sync);
+    sync();
+    return { parts: [box, none], value: () => (box.hidden ? null : code.value) };
+  }
+
+  async function scanCode(ui, done) {
+    let stream = null, over = false;
+    const d = ui.el("dialog", { class: "disposal", "aria-label": "Scan the code" });
+    const video = ui.el("video", { playsinline: "", muted: "", style: "width:100%;border-radius:10px;background:#111" });
+    const note = ui.el("p", { class: "note" }, "Point the camera at the code on the receiver's phone.");
+    const cancel = ui.el("button", { type: "button" }, "Cancel");
+    cancel.addEventListener("click", () => d.close());
+    d.addEventListener("close", () => { over = true; if (stream) stream.getTracks().forEach((t) => t.stop()); d.remove(); });
+    d.append(video, note, cancel);
+    document.body.append(d);
+    d.showModal();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      if (over) { stream.getTracks().forEach((t) => t.stop()); return; }
+      video.srcObject = stream;
+      await video.play();
+      const reader = new BarcodeDetector({ formats: ["qr_code"] });
+      while (!over) {
+        const found = (await reader.detect(video)).find((x) => /^\d{6}$/.test(x.rawValue));
+        if (found) { done(found.rawValue); d.close(); return; }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    } catch { note.textContent = "The camera could not be opened. Type the 6 digits instead."; }
+  }
+
   // "Food delivered" popup with ribbons, shown after the server has saved the handover.
   function celebrateDelivery(recipientId, what) {
     if (!window.FRSCelebrate) return;
@@ -90,7 +135,10 @@
                      distributed: `Gave ${h.quantity} ${it.unit} from storage to ${to}, received by ${h.received_by}`,
                      disposed: `Disposed: ${h.notes}` }[h.kind];
       box.append(ui.el("div", {}, `${fmt(h.created_at)} - ${text}`));
+      if (h.recipient) box.append(ui.el("div", {}, h.confirmed_by_code ? "✓ Confirmed by the receiver's code" : "Not confirmed by a code"));
+      if (h.disputed) box.append(ui.el("div", { class: "msg err" }, "The receiver says this did not arrive"));
     }
+    if (it.inspection && it.inspection.outcome !== "rejected") box.append(ui.el("a", { href: `/api/listings/${it.id}/record`, download: "donation-record.html" }, "Download donation record"));
     return box;
   }
 
@@ -200,12 +248,13 @@
       const g = ui.el("div", { class: "grid2" });
       const [rw, rec] = select(ui, recipients.map((r) => [r.id, `${r.name} (${KIND[r.kind]})`]), "Recipient");
       const [bw, by] = input(ui, { maxlength: "120", placeholder: "Name of the person who received it" }, "Received by");
-      g.append(rw, bw);
+      const proof = codeField(ui, rec);
+      g.append(rw, bw, ...proof.parts);
       const deliver = ui.el("button", { type: "button", class: "primary", style: "width:auto;margin-top:8px" }, "Confirm delivery");
       deliver.disabled = !recipients.length;
       deliver.addEventListener("click", run(async () => {
         const qty = it.inspection ? it.inspection.actual_quantity : it.quantity;
-        await post(ui, `${base}/deliver`, { recipient_id: rec.value, received_by: by.value });
+        await post(ui, `${base}/deliver`, { recipient_id: rec.value, received_by: by.value, code: proof.value() });
         celebrateDelivery(rec.value, `${it.food_type} (${qty} ${it.unit})`);
       }));
       const row = ui.el("div", { class: "row", style: "margin-top:8px" });
@@ -242,6 +291,7 @@
                                                                    lon: trip.longitude, name: trip.restaurant.name });
       }
       if (past.length) {
+        container.append(ui.el("a", { href: "/api/donation-records", download: "donation-records.csv" }, "Download all donation records"));
         const d = ui.el("details");
         d.append(ui.el("summary", {}, `Past pickups (${past.length})`));
         for (const it of past) d.append(card(ui, it, reload, mapLink, false));
@@ -375,12 +425,13 @@
           const [rw, rec] = select(ui, recipients.map((r) => [r.id, r.name]), "Give to");
           const [qw, qty] = input(ui, { type: "number", min: "0.1", step: "0.1", value: String(s.remaining_quantity) }, `Quantity (${s.unit})`);
           const [bw, by] = input(ui, { maxlength: "120" }, "Received by");
-          g.append(rw, qw, bw);
+          const proof = codeField(ui, rec);
+          g.append(rw, qw, bw, ...proof.parts);
           const give = ui.el("button", { type: "button", class: "small" }, "Give out");
           give.disabled = !recipients.length;
           give.addEventListener("click", async () => {
             try {
-              await ui.api(`/storage/${s.id}/distribute`, { method: "POST", body: JSON.stringify({ recipient_id: rec.value, quantity: Number(qty.value), received_by: by.value }) });
+              await ui.api(`/storage/${s.id}/distribute`, { method: "POST", body: JSON.stringify({ recipient_id: rec.value, quantity: Number(qty.value), received_by: by.value, code: proof.value() }) });
               celebrateDelivery(rec.value, `${s.food_type} (${Number(qty.value)} ${s.unit})`);
               await window.FRSFeedReload();
             } catch (e) { msg.textContent = e.message; msg.className = "msg err"; }

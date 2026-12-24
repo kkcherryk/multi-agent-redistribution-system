@@ -23,7 +23,7 @@ from . import files
 from .agents.runtime import Agent
 from .models import (Account, AccountStatus, AgentLocation, AgentMessage, Assignment, AssignmentStatus,
                      BackupVolunteer, Document, Event, FoodListing, ListingStatus, LocationPing, NgoProfile,
-                     HelpTicket, Notification, Recipient, RestaurantProfile, Review, StorageItem, TrustChange, TrustNote, utcnow)
+                     HelpTicket, Notification, PushSubscription, Recipient, RestaurantProfile, Review, StorageItem, TrustChange, TrustNote, utcnow)
 from .onboarding import profile_dict
 from .schemas import AccountOut
 
@@ -44,6 +44,10 @@ RULES = [
     "Uploaded documents are readable only by their owner and the host. The one exception: an NGO "
     "representative's ID picture is sent to Groq's AI once, only to read its expiry date. Food photos are also "
     "shown to Groq's AI once, only to check that they show food.",
+    "Phone alerts are optional. They travel through the browser maker's own push service (Google, Mozilla, "
+    "Microsoft or Apple), encrypted so that service cannot read them, and stop when the person signs out.",
+    "A receiving place opens its own page with a private link. The page shows its delivery code and the deliveries "
+    "recorded there in the last 30 days; NGOs never see the link.",
 ]
 ACTIVE_JOBS = (AssignmentStatus.ACCEPTED, AssignmentStatus.EN_ROUTE, AssignmentStatus.COLLECTED)
 
@@ -92,7 +96,8 @@ class HousekeepingAgent(Agent):
 def _rows(objs) -> list[dict]:
     out = []
     for o in objs:
-        out.append({c.name: getattr(o, c.name) for c in o.__table__.columns if c.name != "password_hash"})
+        out.append({c.name: getattr(o, c.name) for c in o.__table__.columns
+                    if c.name not in ("password_hash", "code_key", "endpoint", "p256dh", "auth")})
     return out
 
 
@@ -110,6 +115,7 @@ def export_account(db: Session, account: Account) -> dict:
         "trust_changes": _rows(db.scalars(select(TrustChange).where(TrustChange.account_id == aid))),
         "trust_notes": _rows(db.scalars(select(TrustNote).where(TrustNote.account_id == aid))),
         "notifications": _rows(db.scalars(select(Notification).where(Notification.account_id == aid))),
+        "phones_with_alerts": _rows(db.scalars(select(PushSubscription).where(PushSubscription.account_id == aid))),
         "help_tickets": _rows(db.scalars(select(HelpTicket).where(HelpTicket.raised_by == aid))),
         "events": _rows(db.scalars(select(Event).where(or_(Event.actor_id == aid, Event.subject_id == aid))
                                    .order_by(Event.id).limit(2000))),
@@ -147,7 +153,7 @@ def erase_account(db: Session, account: Account, *, upload_dir: Path, host_id: s
     for model, col in ((Document, Document.account_id), (AgentLocation, AgentLocation.agent_id),
                        (LocationPing, LocationPing.agent_id), (Notification, Notification.account_id),
                        (BackupVolunteer, BackupVolunteer.agent_id), (TrustNote, TrustNote.account_id),
-                       (HelpTicket, HelpTicket.raised_by)):
+                       (HelpTicket, HelpTicket.raised_by), (PushSubscription, PushSubscription.account_id)):
         db.execute(delete(model).where(col == aid))
     rp = db.get(RestaurantProfile, aid)
     if rp:
@@ -158,6 +164,7 @@ def erase_account(db: Session, account: Account, *, upload_dir: Path, host_id: s
             "Erased", "erased", None, False
     for rec in db.scalars(select(Recipient).where(Recipient.ngo_id == aid)):
         rec.contact_phone = None
+        rec.code_key = None  # the receiver's private link stops working
     account.email = f"erased-{aid}@erased.invalid"
     account.display_name = "Erased account"
     account.phone = None

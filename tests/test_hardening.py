@@ -10,8 +10,11 @@ from portals.security import AttemptLimiter
 from tests.conftest import HOST_EMAIL, HOST_PASSWORD, applicant
 
 # Routes that are deliberately open (no sign-in / no service key).
-PUBLIC_CORE = {"/health", "/public/impact"}  # impact: totals only, nothing personal
-PUBLIC_PORTAL = {"/", "/health", "/api/portal", "/api/login", "/api/register", "/api/logout",
+PUBLIC_CORE = {"/health", "/public/impact",  # impact: totals only, nothing personal
+               # a receiver's own page: opened by the long random token of their private link (test_delivery_proof.py)
+               "/public/receiver", "/public/receiver/dispute"}
+PUBLIC_PORTAL = {"/", "/{name}",  # name: only sw.js and manifest.webmanifest (test_languages.py)
+                 "/health", "/api/portal", "/api/login", "/api/register", "/api/logout",
                  # other ways in: Google, an SMS code, a password-reset email (all rate limited)
                  "/api/login/google", "/api/login/code/start", "/api/login/code/verify",
                  "/api/password/forgot", "/api/password/reset"}

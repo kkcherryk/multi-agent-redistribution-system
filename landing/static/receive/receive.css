@@ -1,0 +1,17 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f3;color:#1d2730;font:16px/1.55 "Open Sans",system-ui,"Nirmala UI","Noto Sans",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;background:#fff;border-bottom:1px solid #dfe6dc}
+main{max-width:520px;margin:0 auto;padding:20px}
+section{background:#fff;border:1px solid #dfe6dc;border-radius:14px;padding:20px;margin-bottom:16px}
+#code-card{text-align:center}
+h1{font-size:22px;margin:0 0 6px;overflow-wrap:anywhere}h2{font-size:18px;margin:0}
+p{margin:6px 0}.small{color:#55616b;font-size:14px}
+.code{direction:ltr;font-size:clamp(44px,15vw,68px);font-weight:700;letter-spacing:.1em;margin:14px 0 8px .1em;font-variant-numeric:tabular-nums;line-height:1.1}
+.bar{height:6px;border-radius:3px;background:#e4ebe1;overflow:hidden}.bar i{display:block;height:100%;background:#2f8a2c;transition:width 1s linear}
+#qr svg{width:min(210px,60vw);margin-top:10px;display:inline-block}
+.item{border-top:1px solid #e4ebe1;padding:12px 0;overflow-wrap:anywhere}.item:first-child{border-top:0}
+.item button,select{font:inherit;min-height:44px;border-radius:9px;border:1px solid #aab6a6;background:#fff;color:inherit;padding:8px 12px}
+.item button{margin-top:8px;color:#a3261b;border-color:#dba6a1;cursor:pointer}
+.flag{color:#a3261b;font-weight:600}.ok{color:#23701f;font-weight:600}
+:focus-visible{outline:3px solid #1d5f96;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}

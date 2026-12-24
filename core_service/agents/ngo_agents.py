@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from .. import listings, trust
+from .. import listings, needs, trust
 from ..models import Account, AccountStatus, AgentMessage, FoodListing, NgoProfile
 from .routing import road_km, travel_minutes
 from .runtime import Agent
@@ -49,7 +49,8 @@ class NgoAgents(Agent):
         t = trust.ngo_trust(db, agent_id)
         return {"decision": "propose", "name": profile.representative_name, "km": round(km, 2),
                 "eta_minutes": round(travel_minutes(km), 1), "origin": origin, "trust": t["score"],
-                "trust_confidence": t["confidence"], "recent_jobs": recent_jobs(db, agent_id)}
+                "trust_confidence": t["confidence"], "recent_jobs": recent_jobs(db, agent_id),
+                "meals_left": needs.view(db, agent_id, profile)["left"]}
 
     def handle(self, db: Session, msg: AgentMessage) -> dict | None:
         if msg.topic != "call_for_proposals" or not msg.recipient.startswith(PREFIX):

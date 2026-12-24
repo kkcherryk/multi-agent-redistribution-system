@@ -30,6 +30,15 @@ class ReadIn(BaseModel):
     ids: list[int] | None = Field(default=None, max_length=200)
 
 
+class PushOffIn(BaseModel):
+    endpoint: str = Field(max_length=600)
+
+
+class PushIn(PushOffIn):
+    p256dh: str = Field(max_length=120)
+    auth: str = Field(max_length=40)
+
+
 class RegisterIn(BaseModel):
     # Validation of these fields is authoritative in the core service; limits here just bound request size.
     email: str = Field(max_length=254)
@@ -186,6 +195,39 @@ def create_portal_app(*, portal: str, core: CoreClient, jwt_secret: str, static_
     def notifications_read(body: ReadIn, account: dict = Depends(current_account)):
         return core.mark_notifications_read(account["id"], body.ids)
 
+    # Phone alerts: switched on per phone or browser by the person using it.
+    @api.get("/push")
+    def push_key(account: dict = Depends(current_account)):
+        return core.push_key(account["id"])
+
+    @api.post("/push", status_code=201)
+    def push_on(body: PushIn, account: dict = Depends(current_account)):
+        return core.push_on(account["id"], body.model_dump())
+
+    @api.post("/push/off")
+    def push_off(body: PushOffIn, account: dict = Depends(current_account)):
+        return core.push_off(account["id"], body.model_dump())
+
+    @api.post("/push/test")
+    def push_test(account: dict = Depends(current_account)):
+        return core.push_test(account["id"])
+
+    # Donation records (donation_record.py): the host sees all, others only their own donations.
+    who = (lambda account: None) if portal == "admin" else (lambda account: account["id"])
+
+    @api.get("/listings/{listing_id}/record")
+    def donation_record(listing_id: str, account: dict = Depends(current_account)):
+        page = core.donation_record(listing_id, who(account))
+        return Response(page, media_type="text/html; charset=utf-8", headers={
+            "Content-Disposition": f'attachment; filename="donation-record-{listing_id[:6]}.html"',
+            "Cache-Control": "private, no-store",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
+
+    @api.get("/donation-records")
+    def donation_records(account: dict = Depends(current_account)):
+        return Response(core.donation_records(who(account)), media_type="text/csv; charset=utf-8", headers={
+            "Content-Disposition": 'attachment; filename="donation-records.csv"', "Cache-Control": "private, no-store"})
+
     if allow_registration:  # applicant portals (restaurant, NGO): onboarding for the signed-in account only
         @api.get("/onboarding")
         def get_onboarding(account: dict = Depends(current_account)):
@@ -230,6 +272,14 @@ def create_portal_app(*, portal: str, core: CoreClient, jwt_secret: str, static_
 
     app.mount("/static/common", StaticFiles(directory=COMMON_STATIC), name="common-static")
     app.mount("/static/portal", StaticFiles(directory=static_dir), name="portal-static")
+
+    # The installable app: these two files must be served from the portal's own address, not from /static.
+    @app.get("/{name}", include_in_schema=False)
+    def app_file(name: str):
+        kind = {"sw.js": "text/javascript", "manifest.webmanifest": "application/manifest+json"}.get(name)
+        if kind is None:
+            raise HTTPException(status_code=404, detail="Not Found")
+        return FileResponse(static_dir / name, media_type=kind, headers={"Cache-Control": "no-cache"})
 
     @app.get("/", include_in_schema=False)
     def index():

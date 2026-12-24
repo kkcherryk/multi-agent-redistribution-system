@@ -148,7 +148,7 @@ def test_legacy_migration_and_restart(tmp_path):
     engine = make_engine(url)
     migrate(engine)
     with Session(engine) as db:
-        db.execute(versions.delete().where(versions.c.version == 4))
+        db.execute(versions.delete().where(versions.c.version >= 4))
         db.add(Account(id="old", role="ngo", email="test@ngo.org", password_hash="x", display_name="Old"))
         db.add(Account(id="donor", role="restaurant", email="test@food.org", password_hash="x", display_name="Rest"))
         db.add(Event(type="pickup.released", actor_id="old"))

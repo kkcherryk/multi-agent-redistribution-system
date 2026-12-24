@@ -25,6 +25,7 @@ class InspectionIn(BaseModel):
 class DeliverIn(BaseModel):
     recipient_id: str = Field(max_length=32)
     received_by: str = Field(max_length=120)
+    code: str | None = Field(default=None, max_length=20)  # the receiver's 6-digit code (receivers.py)
     notes: str | None = Field(default=None, max_length=1000)
 
 
@@ -95,7 +96,7 @@ def build_router(*, get_db, caller_portal, require_admin, radius_km: float, pick
     def deliver(listing_id: str, body: DeliverIn, agent_id: str = Query(...), portal: str = Depends(caller_portal),
                 db: Session = Depends(get_db)):
         fulfilment.deliver(db, agent(db, agent_id, portal), listing_id, recipient_id=body.recipient_id,
-                           received_by=body.received_by, notes=body.notes)
+                           received_by=body.received_by, notes=body.notes, code=body.code)
         return done(db, listing_id)
 
     @r.post("/pickups/{listing_id}/store")
@@ -166,7 +167,7 @@ def build_router(*, get_db, caller_portal, require_admin, radius_km: float, pick
     def distribute(item_id: str, body: DistributeIn, agent_id: str = Query(...), portal: str = Depends(caller_portal),
                    db: Session = Depends(get_db)):
         fulfilment.distribute(db, agent(db, agent_id, portal), item_id, recipient_id=body.recipient_id,
-                              quantity=body.quantity, received_by=body.received_by, notes=body.notes)
+                              quantity=body.quantity, received_by=body.received_by, notes=body.notes, code=body.code)
         db.commit()
         return fulfilment.storage_dict(db.get(StorageItem, item_id))
 

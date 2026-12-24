@@ -24,7 +24,7 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     # Google sign-in needs the site address (never the page path) on its requests, and a popup it can talk back to
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "geolocation=(self), camera=(), microphone=()",
+    "Permissions-Policy": "geolocation=(self), camera=(self), microphone=()",
     "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
 }
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}

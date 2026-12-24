@@ -22,7 +22,7 @@
     const list = ui.el("div", { style: "margin-top:12px" });
     panel.append(optRow, msg, list);
     // Show right after "My pickups" so a request is hard to miss.
-    const picks = [...root.querySelectorAll(".panel")].find((p) => p.querySelector("h2")?.textContent === "My pickups");
+    const picks = [...root.querySelectorAll(".panel")].find((p) => p.querySelector("h2") && window.FRSI18n.source(p.querySelector("h2")) === "My pickups");
     if (picks) picks.after(panel); else root.append(panel);
 
     let active = false;

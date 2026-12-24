@@ -275,3 +275,42 @@ class CoreClient:
     def erase_account(self, account_id: str, confirm: str, host_id: str) -> dict:
         return self._request("POST", f"/internal/privacy/accounts/{account_id}/erase",
                              json={"confirm": confirm, "host_id": host_id})
+
+    # ---- proof of delivery, meals needed, donation records, phone alerts
+    def receivers(self) -> list[dict]:
+        return self._request("GET", "/internal/receivers")
+
+    def receiver_link(self, recipient_id: str, host_id: str) -> dict:
+        return self._request("POST", f"/internal/receivers/{recipient_id}/link", params={"host_id": host_id})
+
+    def risk(self) -> dict:
+        return self._request("GET", "/internal/risk")
+
+    def needs(self, agent_id: str) -> dict:
+        return self._request("GET", f"/internal/agents/{agent_id}/needs")
+
+    def put_needs(self, agent_id: str, body: dict) -> dict:
+        return self._request("PUT", f"/internal/agents/{agent_id}/needs", json=body)
+
+    def needs_nearby(self, restaurant_id: str) -> dict:
+        return self._request("GET", f"/internal/restaurants/{restaurant_id}/needs-nearby")
+
+    def donation_record(self, listing_id: str, account_id: str | None = None) -> bytes:
+        return self._send("GET", f"/internal/listings/{listing_id}/record",
+                          params={"account_id": account_id} if account_id else None).content
+
+    def donation_records(self, account_id: str | None = None) -> bytes:
+        return self._send("GET", "/internal/donation-records",
+                          params={"account_id": account_id} if account_id else None).content
+
+    def push_key(self, account_id: str) -> dict:
+        return self._request("GET", f"/internal/accounts/{account_id}/push")
+
+    def push_on(self, account_id: str, body: dict) -> dict:
+        return self._request("POST", f"/internal/accounts/{account_id}/push", json=body)
+
+    def push_off(self, account_id: str, body: dict) -> dict:
+        return self._request("POST", f"/internal/accounts/{account_id}/push/off", json=body)
+
+    def push_test(self, account_id: str) -> dict:
+        return self._request("POST", f"/internal/accounts/{account_id}/push/test", timeout=30)

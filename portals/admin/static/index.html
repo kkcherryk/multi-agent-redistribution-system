@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Host Admin Portal</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f96">
+<link rel="icon" href="/static/common/icons/icon-192.png"><link rel="apple-touch-icon" href="/static/common/icons/apple-180.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Open+Sans:wght@400;600&display=swap">
 <link rel="stylesheet" href="/static/common/portal.css">
@@ -82,6 +84,7 @@
       <span class="side-group">People</span>
       <button type="button" data-tab="queue">Review queue <span id="queue-count"></span></button>
       <button type="button" data-tab="agents">NGO agent directory</button>
+      <button type="button" data-tab="receivers">Receivers</button>
       <button type="button" data-tab="accounts">All accounts</button>
       <span class="side-group">System</span>
       <button type="button" data-tab="events">Activity</button>
@@ -148,6 +151,7 @@
         </div>
       </div>
       <div id="learned-box" class="panel"></div>
+      <div class="panel" id="risk-box"></div>
       <div class="panel"><h2>Food at risk</h2>
         <div class="table-wrap"><table><thead><tr><th>Updated</th><th>Restaurant</th><th>Food</th><th>Stage</th><th>Why</th><th>Backup requests</th><th>Food status</th></tr></thead><tbody id="escalations"></tbody></table></div></div>
       <div class="panel"><div class="panel-head"><h2>Message log</h2>
@@ -170,9 +174,12 @@
       <p class="note">Accounts start at 50. Verified successes earn points and streak bonuses. Confirmed faults reset the responsible account&#39;s streak. Trust affects priority and never blocks participation.</p>
       <h3>NGO agents</h3><div id="trust-ngos"></div>
       <h3>Restaurants</h3><div id="trust-restaurants"></div></div>
-    <div id="tab-listings" class="panel hidden"><h2>Food listings</h2><div class="table-wrap"><table><thead><tr><th>Posted</th><th>Restaurant</th><th>Food</th><th>Qty</th><th>Best before</th><th>Status</th><th>Agents alerted</th><th>Collector</th><th>Outcome</th><th></th></tr></thead><tbody id="listings"></tbody></table></div></div>
+    <div id="tab-listings" class="panel hidden"><div class="panel-head"><h2>Food listings</h2><a href="/api/donation-records" download="donation-records.csv">Download donation records (CSV)</a></div><div class="table-wrap"><table><thead><tr><th>Posted</th><th>Restaurant</th><th>Food</th><th>Qty</th><th>Best before</th><th>Status</th><th>Agents alerted</th><th>Collector</th><th>Outcome</th><th></th></tr></thead><tbody id="listings"></tbody></table></div></div>
     <div id="tab-storage" class="panel hidden"><h2>Food stored at NGOs</h2><div class="table-wrap"><table><thead><tr><th>NGO</th><th>Food</th><th>Left / stored</th><th>Location</th><th>Best before</th><th>Status</th></tr></thead><tbody id="storage"></tbody></table></div></div>
-    <div id="tab-agents" class="panel hidden"><h2>NGO agents</h2><div class="table-wrap"><table><thead><tr><th>NGO</th><th>Representative</th><th>Phone</th><th>Verification</th><th>Availability</th><th>Location</th></tr></thead><tbody id="agents"></tbody></table></div></div>
+    <div id="tab-agents" class="panel hidden"><h2>NGO agents</h2><div class="table-wrap"><table><thead><tr><th>NGO</th><th>Representative</th><th>Phone</th><th>Verification</th><th>Availability</th><th>Meals needed today</th><th>Location</th></tr></thead><tbody id="agents"></tbody></table></div></div>
+    <div id="tab-receivers" class="panel hidden"><h2>Receivers</h2>
+      <p class="note">Places that get the food. Create a private link for each one: its page shows a code that changes every minute, and the NGO needs that code to record a delivery there. Without a link, a delivery is recorded with a name only and marked "not confirmed".</p>
+      <div class="table-wrap"><table><thead><tr><th>Receiver</th><th>NGO</th><th>Delivery code</th><th>Confirmed</th><th></th></tr></thead><tbody id="receivers"></tbody></table></div></div>
     <div id="tab-accounts" class="panel hidden"><h2>Accounts</h2><div class="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Application</th><th>Status marks</th><th>Created</th></tr></thead><tbody id="accounts"></tbody></table></div></div>
     <div id="tab-privacy" class="panel hidden"><h2>Privacy and data retention</h2><div id="privacy-box"></div></div>
     <div id="tab-events" class="panel hidden"><h2>Recent activity</h2><div class="table-wrap"><table><thead><tr><th>Time</th><th>Event</th><th>Portal</th><th>Subject</th></tr></thead><tbody id="events"></tbody></table></div></div>
@@ -192,9 +199,15 @@ window.PORTAL = { title: 'Host Admin Portal' };
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="/static/portal/simulation.js"></script>
 <script src="/static/portal/learned.js"></script>
+<script src="/static/portal/risk.js"></script>
+<script src="/static/common/qr.js"></script>
+<script src="/static/portal/receivers.js"></script>
 <script src="/static/portal/privacy.js"></script>
 <script src="/static/portal/overview.js"></script>
 <script src="/static/portal/admin.js"></script>
+<script src="/static/common/i18n-core.js"></script>
+<script src="/static/common/i18n.js"></script>
+<script src="/static/common/app.js"></script>
 <script src="/static/common/portal.js"></script>
 <script src="/static/common/signin.js"></script>
 <script src="/static/common/shell.js"></script>

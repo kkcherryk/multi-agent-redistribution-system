@@ -1,0 +1,111 @@
+{
+ "version": 1,
+ "trained_at": "2026-12-24T15:52:37+00:00",
+ "trained_on": "simulated cities",
+ "train_cities": 150,
+ "test_cities": 100,
+ "level": 0.5,
+ "features": [
+  "nobody_free_nearby",
+  "free_nearby",
+  "free_farther",
+  "minutes_to_nearest",
+  "hours_left",
+  "under_90_min",
+  "food_per_free_ngo",
+  "best_trust_gap",
+  "late_evening"
+ ],
+ "intercept": -1.56998,
+ "weights": [
+  -0.24595,
+  -1.59957,
+  -0.18855,
+  0.0426,
+  -0.27902,
+  0.11454,
+  0.10487,
+  0.13976,
+  0.17258
+ ],
+ "mean": [
+  0.50029,
+  0.55285,
+  0.74799,
+  2.07449,
+  4.50733,
+  0.07087,
+  0.7782,
+  0.77623,
+  0.28423
+ ],
+ "sd": [
+  0.5,
+  0.63263,
+  0.67588,
+  1.00705,
+  2.00963,
+  0.2566,
+  0.78997,
+  0.31235,
+  0.45104
+ ],
+ "test": {
+  "food": 11986,
+  "missed_pct": 33.3,
+  "auc": 0.789,
+  "auc_simple_rule": 0.709,
+  "brier": 0.1723,
+  "brier_no_model": 0.222,
+  "warned_pct": 24.4,
+  "missed_food_caught_pct": 44.9,
+  "warnings_right_pct": 61.4,
+  "simple_rule_caught_pct": 90.0,
+  "simple_rule_right_pct": 48.2,
+  "calibration": [
+   {
+    "predicted_pct": 6.9,
+    "really_missed_pct": 7.7,
+    "food": 4479
+   },
+   {
+    "predicted_pct": 33.0,
+    "really_missed_pct": 33.3,
+    "food": 2149
+   },
+   {
+    "predicted_pct": 49.2,
+    "really_missed_pct": 51.6,
+    "food": 4409
+   },
+   {
+    "predicted_pct": 66.2,
+    "really_missed_pct": 69.1,
+    "food": 949
+   }
+  ]
+ },
+ "widening_at_once": {
+  "food_saved_pct": {
+   "without": 83.6,
+   "with": 83.6,
+   "change": 0.01,
+   "low": -0.35,
+   "high": 0.36
+  },
+  "minutes_to_pickup": {
+   "without": 72.42,
+   "with": 71.89,
+   "change": -0.53,
+   "low": -1.63,
+   "high": 0.58
+  },
+  "km_per_100_portions": {
+   "without": 35.81,
+   "with": 36.13,
+   "change": 0.32,
+   "low": 0.06,
+   "high": 0.59
+  }
+ }
+}

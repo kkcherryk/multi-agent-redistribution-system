@@ -9,6 +9,7 @@ from .listings import notify_nearby
 from .models import (Account, Assignment, AssignmentStatus, FoodListing, Handover, Inspection, ListingStatus,
                      NgoProfile, Recipient, StorageItem, utcnow)
 from .onboarding import RuleError
+from .receivers import check_code
 
 RECIPIENT_KINDS = ("orphanage", "shelter", "old_age_home", "community_kitchen", "slum_community", "other")
 OBSERVED_CONDITIONS = ("fresh", "good", "fair", "spoiled")
@@ -130,7 +131,7 @@ def _recipient(db: Session, agent: Account, recipient_id: str) -> Recipient:
 
 
 def deliver(db: Session, agent: Account, listing_id: str, *, recipient_id: str, received_by: str,
-            notes: str | None) -> Handover:
+            notes: str | None, code: str | None = None) -> Handover:
     listing, a = _assignment_for(db, agent, listing_id)
     _require(a, AssignmentStatus.COLLECTED, action="deliver")
     _not_expired(listing, "delivered")
@@ -138,14 +139,15 @@ def deliver(db: Session, agent: Account, listing_id: str, *, recipient_id: str, 
     received_by = (received_by or "").strip()
     if len(received_by) < 2:
         raise RuleError("enter the name of the person who received the food", 422)
+    proven = check_code(db, recipient, code)
     qty = _collected_qty(db, listing.id)
     _change_status(db, a, AssignmentStatus.DELIVERED)
     h = Handover(listing_id=listing.id, agent_id=agent.id, kind="delivered", quantity=qty, recipient_id=recipient.id,
-                 received_by=received_by[:120], notes=(notes or "").strip() or None)
+                 received_by=received_by[:120], confirmed_by_code=proven, notes=(notes or "").strip() or None)
     db.add(h)
     listing.status = ListingStatus.DELIVERED
     record_event(db, "food.delivered", portal="ngo", actor_id=agent.id, subject_id=listing.id,
-                 recipient=recipient.name, quantity=qty, unit=listing.unit)
+                 recipient=recipient.name, quantity=qty, unit=listing.unit, confirmed_by_code=proven)
     db.flush()
     return h
 
@@ -208,7 +210,7 @@ def _update_stock(db: Session, item: StorageItem, *, remaining: float, status: s
 
 
 def distribute(db: Session, agent: Account, item_id: str, *, recipient_id: str, quantity: float,
-               received_by: str, notes: str | None) -> Handover:
+               received_by: str, notes: str | None, code: str | None = None) -> Handover:
     item = _storage_item(db, agent, item_id)
     if item.expires_at <= utcnow():
         raise RuleError("this stock is past its best-before time - record it as disposed", 409)
@@ -218,14 +220,15 @@ def distribute(db: Session, agent: Account, item_id: str, *, recipient_id: str, 
     received_by = (received_by or "").strip()
     if len(received_by) < 2:
         raise RuleError("enter the name of the person who received the food", 422)
+    proven = check_code(db, recipient, code)
     remaining = max(0.0, round(item.remaining_quantity - quantity, 3))
     _update_stock(db, item, remaining=remaining, status="in_stock" if remaining else "distributed")
     h = Handover(listing_id=item.listing_id, agent_id=agent.id, kind="distributed", quantity=quantity,
-                 recipient_id=recipient.id, storage_item_id=item.id, received_by=received_by[:120],
+                 recipient_id=recipient.id, storage_item_id=item.id, received_by=received_by[:120], confirmed_by_code=proven,
                  notes=(notes or "").strip() or None)
     db.add(h)
     record_event(db, "food.distributed", portal="ngo", actor_id=agent.id, subject_id=item.listing_id,
-                 recipient=recipient.name, quantity=quantity, remaining=remaining)
+                 recipient=recipient.name, quantity=quantity, remaining=remaining, confirmed_by_code=proven)
     db.flush()
     return h
 
@@ -258,7 +261,7 @@ def km_from_ngo(db: Session, agent_id: str, lat: float, lon: float) -> float | N
 
 def recipient_dict(r: Recipient) -> dict:
     return {"id": r.id, "name": r.name, "kind": r.kind, "address": r.address, "latitude": r.latitude,
-            "longitude": r.longitude, "contact_phone": r.contact_phone}
+            "longitude": r.longitude, "contact_phone": r.contact_phone, "code_on": r.code_key is not None}
 
 
 def storage_dict(item: StorageItem) -> dict:
@@ -275,7 +278,8 @@ def fulfilment_view(db: Session, listing_id: str) -> dict:
     for h in db.scalars(select(Handover).where(Handover.listing_id == listing_id).order_by(Handover.id)):
         r = db.get(Recipient, h.recipient_id) if h.recipient_id else None
         handovers.append({"kind": h.kind, "quantity": h.quantity, "received_by": h.received_by, "notes": h.notes,
-                          "recipient": {"name": r.name, "kind": r.kind} if r else None, "created_at": h.created_at})
+                          "recipient": {"name": r.name, "kind": r.kind} if r else None, "confirmed_by_code": bool(h.confirmed_by_code), "disputed": h.disputed_at is not None,
+                          "created_at": h.created_at})
     return {
         "inspection": None if insp is None else {
             "outcome": insp.outcome, "listed_quantity": insp.listed_quantity, "actual_quantity": insp.actual_quantity,

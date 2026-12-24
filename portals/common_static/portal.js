@@ -149,6 +149,7 @@
       dl.append(dd);
     }
     startBell();
+    if (window.FRSApp) window.FRSApp.signedIn(ui);
     if (cfg.onSignedIn) cfg.onSignedIn(acc, ui);
   }
 
@@ -188,6 +189,7 @@
     // sign-in, registration, Google, SMS codes and password resets live in signin.js
 
     $("logout").addEventListener("click", async () => {
+      if (window.FRSApp) await window.FRSApp.signOut();
       await api("/logout", { method: "POST" }).catch(() => {});
       renderSignedOut();
     });

@@ -15,6 +15,7 @@
     simulation: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     storage: '<path d="M3.5 7.8 12 4l8.5 3.8L12 11.6z"/><path d="M3.5 7.8v8.4L12 20l8.5-3.8V7.8M12 11.6V20"/>',
     agents: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c0-3.4 2.7-6 6-6s6 2.6 6 6"/><circle cx="17.2" cy="9.3" r="2.5"/><path d="M16 14.3c2.8-.4 5 1.8 5 4.7"/>',
+    receivers: '<path d="M4 11.5 12 5l8 6.5V20a.5.5 0 0 1-.5.5h-15A.5.5 0 0 1 4 20z"/><path d="m9 14.2 2.2 2.2 4-4.2"/>',
     accounts: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/>',
     events: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
     privacy: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
@@ -42,6 +43,8 @@
     if (/backup/.test(t)) return "agents";
     return "doc";
   }
+  // pages can be shown in other languages: decisions are made on the English text
+  const english = (n) => (window.FRSI18n ? window.FRSI18n.source(n) : n.textContent);
   const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
 
   function build() {
@@ -99,7 +102,7 @@
     scrim.addEventListener("click", closeSide);
 
     function syncIdentity() {
-      const name = ($("welcome").textContent || "").replace(/^Welcome,\s*/, "") || "Account";
+      const name = (english($("welcome")) || "").replace(/^Welcome,\s*/, "") || "Account";
       const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
       const role = { admin: "Host", restaurant: "Restaurant", ngo: "NGO" }[document.body.dataset.portal] || "";
       acctBtn.innerHTML = `<span class="avatar">${initials}</span><span class="acct-text"><b></b><small></small></span>${icon("chevron")}`;
@@ -134,8 +137,8 @@
           .filter((h) => h.id !== "welcome" && h.offsetParent !== null);
         list.replaceChildren();
         heads.forEach((h, i) => {
-          if (!h.id) h.id = "sec-" + i + "-" + h.textContent.toLowerCase().replace(/[^a-z]+/g, "-").slice(0, 30);
-          const b = el("button", "", icon(iconFor(h.textContent)) + `<span></span>`); b.type = "button";
+          if (!h.id) h.id = "sec-" + i + "-" + english(h).toLowerCase().replace(/[^a-z]+/g, "-").slice(0, 30);
+          const b = el("button", "", icon(iconFor(english(h))) + `<span></span>`); b.type = "button";
           b.querySelector("span").textContent = h.textContent;
           b.dataset.target = h.id;
           b.addEventListener("click", () => {

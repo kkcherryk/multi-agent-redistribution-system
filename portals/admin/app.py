@@ -194,6 +194,19 @@ def create_admin_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     def escalate(listing_id: str, _: dict = Depends(host)):
         return core.escalate_listing(listing_id)
 
+    # ---- Receivers: the private link that shows a receiving place its delivery code
+    @app.get("/api/receivers")
+    def receivers(_: dict = Depends(host)):
+        return core.receivers()
+
+    @app.post("/api/receivers/{recipient_id}/link")
+    def receiver_link(recipient_id: str, me: dict = Depends(host)):
+        return core.receiver_link(recipient_id, me["id"])
+
+    @app.get("/api/risk")
+    def risk(_: dict = Depends(host)):
+        return core.risk()
+
     @app.get("/api/map")
     def host_map(_: dict = Depends(host)):
         return core.host_map()

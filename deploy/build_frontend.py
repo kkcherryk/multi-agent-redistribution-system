@@ -24,7 +24,9 @@ def build(backend: str) -> None:
 
     def page(src: Path, dest: Path, app: str, old: str, new: str) -> None:
         shutil.copytree(src, dest, ignore=shutil.ignore_patterns("index.html"), dirs_exist_ok=True)
-        text = (src / "index.html").read_text(encoding="utf-8").replace(old, new)
+        text = (src / "index.html").read_text(encoding="utf-8")
+        # the files shared by all pages keep their address
+        text = text.replace("/static/common/", "{{COMMON}}").replace(old, new).replace("{{COMMON}}", "/static/common/")
         text = text.replace("{{RESTAURANT_URL}}", "/restaurant/").replace("{{NGO_URL}}", "/ngo/")
         cfg = json.dumps({"base": backend, "app": app})
         (dest / "deploy.js").write_text(f"window.FRS_DEPLOY = {cfg};\n", encoding="utf-8")
@@ -38,6 +40,7 @@ def build(backend: str) -> None:
         (dest / "index.html").write_text(text.replace("</head>", tags + "</head>"), encoding="utf-8")
 
     page(ROOT / "landing/static", OUT, "landing", "/static/", "/")
+    page(ROOT / "landing/static/receive", OUT / "receive", "landing", "/static/", "/")
     for portal, folder in (("admin", "host"), ("restaurant", "restaurant"), ("ngo", "ngo")):
         page(ROOT / f"portals/{portal}/static", OUT / folder, portal, "/static/portal/", f"/{folder}/")
 

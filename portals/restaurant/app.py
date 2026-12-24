@@ -35,6 +35,10 @@ def create_restaurant_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAP
     def my_listings(account: dict = Depends(me)):
         return core.restaurant_listings(account["id"])
 
+    @app.get("/api/needs-nearby")
+    def needs_nearby(account: dict = Depends(me)):
+        return core.needs_nearby(account["id"])
+
     @app.post("/api/listings/{listing_id}/cancel")
     def cancel(listing_id: str, account: dict = Depends(me)):
         return core.cancel_listing(listing_id, account["id"])

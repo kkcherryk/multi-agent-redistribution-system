@@ -103,7 +103,8 @@ class Simulation:
             return
         age = self.now - ps.post.posted_at
         left = ps.post.expires_at - self.now
-        if ps.escalation is None and (age >= backup_rules.NO_ACCEPT_MINUTES or left <= backup_rules.EXPIRY_RISK_MINUTES):
+        if ps.escalation is None and (age >= backup_rules.NO_ACCEPT_MINUTES or left <= backup_rules.EXPIRY_RISK_MINUTES
+                                      or self.strategy.expects_miss(self, ps.post)):
             ps.escalation, ps.escalated_at = "widened", self.now
         elif ps.escalation == "widened" and (self.now - ps.escalated_at >= backup_rules.WIDEN_WAIT_MINUTES
                                              or left <= backup_rules.EXPIRY_RISK_MINUTES - 15):

@@ -22,9 +22,11 @@ from .listings_api import build_router as build_listings_router
 from .fulfilment_api import build_router as build_fulfilment_router
 from .tracking import build_router as build_tracking_router
 from .agents_api import build_router as build_agents_router
+from . import needs
 from .agents.backup import BackupAgent
 from .agents.logistics import LogisticsAgent
 from .agents.ngo_agents import NgoAgents
+from .agents.risk import RiskAgent, build_router as build_risk_router
 from .agents.runtime import AgentRuntime
 from .db import make_engine
 from .migrations import migrate
@@ -63,17 +65,23 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     upload_dir = Path(upload_dir or DATA_DIR / "uploads")
     from .privacy import HousekeepingAgent
     runtime = AgentRuntime([LogisticsAgent(match_radius_km, policy_path), BackupAgent(), NgoAgents(match_radius_km),
-                            HousekeepingAgent()])
+                            RiskAgent(match_radius_km), HousekeepingAgent()])
+
+    from .push import Pusher
+    pusher = Pusher(SessionLocal)
 
     @asynccontextmanager
     async def lifespan(_app):
+        pusher.start()
         if agents_interval_seconds:
             runtime.start(SessionLocal, agents_interval_seconds)
         yield
         runtime.stop()
+        pusher.stop()
 
     app = FastAPI(title="FRS Core Data Service", version="1.0.0", lifespan=lifespan)
     app.state.runtime = runtime
+    app.state.pusher = pusher
     app.state.engine = engine
     app.state.SessionLocal = SessionLocal
     app.state.upload_dir = upload_dir
@@ -336,7 +344,8 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
         rows = []
         for a in db.scalars(select(Account).where(Account.role == "ngo").order_by(Account.display_name)):
             p = db.get(NgoProfile, a.id)
-            rows.append({"account": account_out(a, p), "profile": onboarding.profile_dict(p)})
+            rows.append({"account": account_out(a, p), "profile": onboarding.profile_dict(p),
+                         "needs": needs.view(db, a.id, p)})
         return rows
 
     # ------------------------------------------------------------------ Phase 3: food listings & matching
@@ -344,6 +353,7 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
         # The restaurant's agent announces the food; logistics runs a negotiation round straight away.
         runtime.bus.send(db, f"restaurant-agent:{listing.restaurant_id}", "logistics", "food_posted",
                          listing_id=listing.id)
+        runtime.get("early-warning").on_posted(db, listing)
 
     listings_router = build_listings_router(get_db=get_db, caller_portal=caller_portal, require_admin=require_admin,
                                             upload_dir=upload_dir / "listings", radius_km=match_radius_km,
@@ -389,6 +399,15 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     app.include_router(help_requests.build_router(get_db=get_db, caller_portal=caller_portal,
                                                   require_admin=require_admin, radius_km=match_radius_km,
                                                   backup_agent=runtime.get("backup")))
+
+    # ------------------------------------------------------------------ proof of delivery, needs, records, phone alerts
+    from . import donation_api, push, receivers
+    app.include_router(receivers.build_router(get_db=get_db, require_admin=require_admin))
+    app.include_router(donation_api.build_router(get_db=get_db, caller_portal=caller_portal,
+                                                 radius_km=match_radius_km))
+    app.include_router(build_risk_router(get_db=get_db, require_admin=require_admin,
+                                         agent=runtime.get("early-warning")))
+    app.include_router(push.build_router(get_db=get_db, caller_portal=caller_portal, pusher=pusher))
 
     # ------------------------------------------------------------------ public impact totals (landing page)
     from . import impact

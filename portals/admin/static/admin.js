@@ -127,6 +127,7 @@
       const tr = ui.el("tr");
       tr.append(td(r.account.display_name), td(r.profile && r.profile.representative_name), td(r.account.phone),
                 td(ui.badge(r.account.badges.verification)), td(ui.badge(r.account.badges.availability)),
+                td(r.needs && r.needs.needed !== null ? `${r.needs.left} of ${r.needs.needed} left` : "Not stated"),
                 td(mapLink(r.profile)));
       tb.append(tr);
     }
@@ -209,6 +210,8 @@
         });
         actionCell.append(esc);
       }
+      if (l.inspection && l.inspection.outcome !== "rejected")
+        actionCell.append(ui.el("a", { href: `/api/listings/${l.id}/record`, download: "donation-record.html" }, "Record"));
       tr.append(actionCell);
       tb.append(tr);
     }
@@ -226,15 +229,17 @@
 
   function showTab(name) {
     for (const b of document.querySelectorAll("#admin-tabs button")) b.classList.toggle("active", b.dataset.tab === name);
-    for (const t of ["overview", "help", "ai", "ask", "map", "queue", "listings", "agents-ai", "trust", "simulation", "storage", "agents", "accounts", "events", "privacy"]) $("tab-" + t).classList.toggle("hidden", t !== name);
+    for (const t of ["overview", "help", "ai", "ask", "map", "queue", "listings", "agents-ai", "trust", "simulation", "storage", "agents", "receivers", "accounts", "events", "privacy"]) $("tab-" + t).classList.toggle("hidden", t !== name);
     if (name === "overview" && window.FRSOverview) window.FRSOverview.show(ui, showTab);
     if (name === "simulation" && window.FRSSimulation) window.FRSSimulation.show(ui);
     if (name === "help" && window.FRSHelpDesk) window.FRSHelpDesk.show(ui);
     if (name === "ai" && window.FRSAi) window.FRSAi.show(ui);
     if (name === "ask" && window.FRSAsk) window.FRSAsk.show(ui);
     if (name === "trust" && window.FRSTrust) window.FRSTrust.show(ui);
+    if (name === "receivers" && window.FRSReceivers) window.FRSReceivers.show(ui).catch((e) => alert(e.message));
     if (name === "privacy" && window.FRSPrivacy) window.FRSPrivacy.show(ui);
     if (name === "agents-ai" && window.FRSAgents) window.FRSAgents.show(ui);
+    if (name === "agents-ai" && window.FRSRisk) window.FRSRisk.show(ui);
     if (name === "agents-ai" && window.FRSLearned) window.FRSLearned.show(ui);
     if (window.FRSMap) { if (name === "map") window.FRSMap.show(ui); else window.FRSMap.hide(); }
   }

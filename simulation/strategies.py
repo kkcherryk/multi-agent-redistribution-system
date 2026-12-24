@@ -20,6 +20,10 @@ class Strategy:
     def order(self, sim, post, candidates: list) -> list:
         raise NotImplementedError
 
+    def expects_miss(self, sim, post) -> bool:
+        """True = widen the alert now instead of waiting (see risk.py)."""
+        return False
+
 
 class RandomStrategy(Strategy):
     name = "random"

@@ -125,6 +125,22 @@ The phased roadmap is in [PHASES.md](PHASES.md).
 * **End-to-end demo:** `python -m scripts.demo --host-email <host email>` runs the whole story (13 checked steps)
   against the running app. The same story is the automated test `tests/test_end_to_end.py`.
 
+## Phase 11: proof of delivery, early warning, phone app and languages
+
+* **Proof of delivery:** the host gives each receiving place a private link (Host portal → Receivers). Its page shows a
+  6-digit code and QR code that change every minute; the NGO needs it to record a delivery there. Without a link the
+  delivery is marked "not confirmed". The receiver can report food that never arrived.
+* **Missed-pickup prediction:** a small model (`python -m simulation.risk`) estimates how likely it is that nobody
+  collects a food post. At 50% it warns the host and alerts up to three NGOs. It learned from simulated cities, not
+  real donations; the host page shows its test results and how it does on real ones.
+* **Phone app:** each portal can be installed from the browser and sends phone alerts (Web Push, no paid service).
+  On iPhone, add it to the Home Screen first.
+* **Languages:** English and the 22 scheduled Indian languages for the main buttons and messages of the restaurant,
+  NGO and receiver pages; longer help text and the host portal are in English. The translations were written by an AI
+  and need a native speaker's check; nine of them are marked as drafts.
+* **Meals needed today:** NGOs say how many meals they need, which helps rank offers and tells restaurants nearby.
+* **Donation records:** a record for each donation and a CSV of all of them. They are not FSSAI certificates.
+
 ## Run it (VS Code terminal)
 
 Open the project folder in VS Code, then open a terminal with **Terminal → New Terminal** (or press Ctrl + `).

@@ -125,6 +125,9 @@ class NgoProfile(Base):
     additional_info: Mapped[str | None] = mapped_column(Text, nullable=True)
     available: Mapped[bool] = mapped_column(Boolean, default=False)
     availability_changed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Meals the NGO needs, counted only on the (Indian) day it was stated - see needs.py
+    meals_needed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    meals_needed_on: Mapped[date | None] = mapped_column(Date(), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
 
 
@@ -296,6 +299,12 @@ class Recipient(Base):
     latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     contact_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Proof of delivery (receivers.py). code_key is a secret: never send it to any page.
+    code_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    code_set_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    code_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    code_fails: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    code_locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
@@ -313,6 +322,8 @@ class Handover(Base):
     recipient_id: Mapped[str | None] = mapped_column(ForeignKey("recipients.id"), nullable=True)
     storage_item_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     received_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    confirmed_by_code: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # the receiver's own code matched
+    disputed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # "We did not get this"
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
@@ -507,6 +518,19 @@ class HelpTicket(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     resolved_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class PushSubscription(Base):
+    """A phone or browser that asked for alerts (Web Push). The address and keys come from the browser."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(600), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(120))
+    auth: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Notification(Base):

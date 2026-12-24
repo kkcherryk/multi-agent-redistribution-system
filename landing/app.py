@@ -30,8 +30,19 @@ def core_impact_fetcher(core_url: str) -> Callable[[], dict]:
     return fetch
 
 
+def core_receiver_caller(core_url: str) -> Callable[[str, dict], tuple[int, dict]]:
+    """Pass a receiving place's request on to the core service (see core_service/receivers.py)."""
+    import httpx
+
+    def call(path: str, body: dict) -> tuple[int, dict]:
+        r = httpx.post(core_url.rstrip("/") + "/public/receiver" + path, json=body, timeout=10)
+        return r.status_code, r.json()
+    return call
+
+
 def create_landing_app(portal_urls: dict[str, str], fetch_impact: Callable[[], dict] | None = None,
-                       cache_seconds: float = 30) -> FastAPI:
+                       cache_seconds: float = 30,
+                       call_receiver: Callable[[str, dict], tuple[int, dict]] | None = None) -> FastAPI:
     app = FastAPI(title="FRS landing")
     from portals import security
     security.install(app)
@@ -72,6 +83,31 @@ def create_landing_app(portal_urls: dict[str, str], fetch_impact: Callable[[], d
                     return JSONResponse({"detail": "Impact totals are not available right now."}, status_code=503)
         return cache["data"]
 
+    def receiver(path: str, body: dict) -> JSONResponse:
+        if call_receiver is None:
+            return JSONResponse({"detail": "This page is not available right now."}, status_code=503)
+        try:
+            status, data = call_receiver(path, body)
+        except Exception:  # core down
+            status, data = 503, {"detail": "This page is not available right now."}
+        if status == 422:  # a cut-off link
+            data = {"detail": "this link no longer works - ask the project team for a new one"}
+        return JSONResponse(data, status_code=status, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/receiver")
+    def receiver_page(body: dict):
+        return receiver("", {"token": body.get("token")})
+
+    @app.post("/api/receiver/dispute")
+    def receiver_dispute(body: dict):
+        return receiver("/dispute", {"token": body.get("token"), "handover_id": body.get("handover_id")})
+
+    @app.get("/receive/", response_class=HTMLResponse)
+    def receive():
+        return HTMLResponse((STATIC / "receive/index.html").read_text(encoding="utf-8"),
+                            headers={"Content-Security-Policy": LANDING_CSP, "Cache-Control": "no-cache"})
+
+    app.mount("/static/common", StaticFiles(directory=STATIC.parent.parent / "portals/common_static"), name="common")
     app.mount("/static", StaticFiles(directory=STATIC), name="landing-static")
     return app
 
@@ -80,4 +116,5 @@ def build_default_app() -> FastAPI:
     from shared.config import get_settings
 
     s = get_settings()
-    return create_landing_app(s.portal_urls, fetch_impact=core_impact_fetcher(s.core_url))
+    return create_landing_app(s.portal_urls, fetch_impact=core_impact_fetcher(s.core_url),
+                              call_receiver=core_receiver_caller(s.core_url))

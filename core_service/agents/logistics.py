@@ -13,7 +13,7 @@ from datetime import timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import listings, trust
+from .. import listings, needs, trust
 from ..models import (Account, AccountStatus, AgentLocation, AgentMessage, AgentRecommendation, AppSetting, Assignment,
                       BackupRequest, BackupVolunteer, FoodListing, Handover, ListingStatus, NgoProfile, Recipient,
                       utcnow)
@@ -67,7 +67,8 @@ class LogisticsAgent(Agent):
         """Contract-Net round (Phase 7): call for proposals -> proposals/refusals -> score -> ranking.
 
         Bid total (lower is better) = travel minutes + trust penalty ((100 - trust) / 10, max 10)
-        + fairness penalty (2 min per pickup in the last 24 h). With ``announce`` every message is logged.
+        + fairness penalty (2 min per pickup in the last 24 h) - up to 6 min if the NGO still needs meals today
+        (+10 min if it said it has enough). With ``announce`` every message is logged.
         """
         ngo_agents = self.bus.agents["ngo-agents"]
         learned = self.learned_weights(db)  # Phase 9: host-switched learned dispatch, else None
@@ -88,13 +89,17 @@ class LogisticsAgent(Agent):
                 total = dispatch_cost(learned, feature_vector(
                     eta_minutes=reply["eta_minutes"], trust=reply["trust"], confidence=reply["trust_confidence"],
                     jobs_today=reply["recent_jobs"], minutes_left=minutes_left, quantity=listing.quantity))
+            need_min = needs.rank_minutes(reply["meals_left"], listing)
+            total += need_min
             reason = (("learned dispatch; " if learned is not None else "")
                       + f"~{reply['eta_minutes']:.0f} min from {reply['origin']} ({reply['km']:.1f} km by road); "
                       f"trust {reply['trust']:.0f} ({reply['trust_confidence']} confidence)"
-                      + (f"; {reply['recent_jobs']} pickup(s) in the last 24 h" if reply["recent_jobs"] else ""))
+                      + (f"; {reply['recent_jobs']} pickup(s) in the last 24 h" if reply["recent_jobs"] else "")
+                      + (f"; needs {reply['meals_left']} more meals today" if reply["meals_left"] else
+                         "; has enough food today" if reply["meals_left"] == 0 else ""))
             proposals.append({"agent_id": agent_id, "name": reply["name"], "km": reply["km"],
                               "eta": reply["eta_minutes"], "trust": reply["trust"], "trust_penalty": round(trust_pen, 1),
-                              "fairness_penalty": fair_pen, "score": round(total, 1), "reason": reason})
+                              "fairness_penalty": fair_pen, "need_minutes": need_min, "score": round(total, 1), "reason": reason})
         proposals.sort(key=lambda r: (r["score"], r["km"]))
         self._last_refusals = refusals
         return proposals
@@ -131,7 +136,7 @@ class LogisticsAgent(Agent):
                               eta_minutes=rec.eta_minutes)
             self.send(db, "host", "negotiation_round", listing_id=listing.id,
                       bids=[{k: b[k] for k in ("agent_id", "name", "eta", "trust", "trust_penalty",
-                                               "fairness_penalty", "score")} for b in bids],
+                                               "fairness_penalty", "need_minutes", "score")} for b in bids],
                       refusals=self._last_refusals, recommended=new)
         return recs
 

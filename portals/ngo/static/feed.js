@@ -16,6 +16,31 @@
                         target: "_blank", rel: "noopener" }, text);
   }
 
+  // "How many meals do you need today?" - moves this NGO up or down the recommendations
+  function needsPanel(ui) {
+    const panel = ui.el("div", { class: "panel" });
+    const form = ui.el("form", { class: "row" });
+    const num = ui.el("input", { id: "meals-needed", type: "number", min: "0", max: "5000", step: "1", inputmode: "numeric", required: "", style: "width:130px" });
+    const save = ui.el("button", { type: "submit", class: "primary", style: "width:auto;margin-top:0" }, "Save");
+    const state = ui.el("p", { class: "note", role: "status" });
+    form.append(num, save);
+    panel.append(ui.el("h2", {}, "Meals needed today"),
+      ui.el("label", { for: "meals-needed" }, "How many meals do you need today? Enter 0 if you have enough."), form, state);
+    const draw = (n) => {
+      state.className = "note";
+      if (n.needed === null) { state.textContent = "Not set for today."; return; }
+      num.value = n.needed;
+      state.textContent = `Collected today: ${n.collected}. Still needed: ${n.left}.`;
+    };
+    const fail = (e) => { state.textContent = e.message; state.className = "msg err"; };
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { draw(await ui.api("/needs", { method: "PUT", body: JSON.stringify({ meals: Number(num.value) }) })); } catch (err) { fail(err); }
+    });
+    ui.api("/needs").then(draw).catch(fail);
+    return panel;
+  }
+
   window.PORTAL.extras.push((acc, ui) => {
     const root = document.getElementById("food");
     root.replaceChildren();
@@ -31,7 +56,7 @@
     const sub = ui.el("p", { class: "note" });
     const feed = ui.el("div");
     feedPanel.append(title, sub, feed);
-    root.append(pickPanel, feedPanel);
+    root.append(needsPanel(ui), pickPanel, feedPanel);
 
     let busy = false;
     // full=true also redraws pickups, storage and recipients (after an action or on first load); the 15-second
@@ -52,7 +77,7 @@
           : "Updates every 15 seconds.");
 
       const fresh = data.listings.filter((x) => x.new).length;
-      title.textContent = "Nearby food" + (fresh ? ` (${fresh} new)` : "");
+      title.textContent = fresh ? `Nearby food (${fresh} new)` : "Nearby food";
       feed.replaceChildren();
       if (!data.listings.length && !data.id_blocked) feed.append(ui.el("p", { class: "note" }, busy ? "No food on your way right now." : "No food waiting nearby right now."));
       for (const it of data.listings) {

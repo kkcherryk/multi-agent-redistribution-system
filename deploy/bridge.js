@@ -1,20 +1,22 @@
 // Firebase only: sends every /api/... call to the Render backend with the signed-in session, including photos.
 (function () {
   const { base, app } = window.FRS_DEPLOY, KEY = "frs_session_" + app;
+  // the installed app forgets a tab's storage whenever the phone closes it; the session itself still ends after 8 hours
+  const store = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true ? localStorage : sessionStorage;
   const isApi = (u) => typeof u === "string" && u.startsWith("/api/");
   const plain = window.fetch.bind(window);
   const call = async (u, opts = {}) => {
     const headers = new Headers(opts.headers || {});
-    const token = sessionStorage.getItem(KEY);
+    const token = store.getItem(KEY);
     if (token) headers.set("Authorization", "Bearer " + token);
     const res = await plain(base + "/" + app + u, { ...opts, headers, credentials: "omit" });
     const next = res.headers.get("X-FRS-Session");
-    if (next !== null) next ? sessionStorage.setItem(KEY, next) : sessionStorage.removeItem(KEY);
+    if (next !== null) next ? store.setItem(KEY, next) : store.removeItem(KEY);
     return res;
   };
   window.fetch = async (u, opts) => {
     if (!isApi(u)) return plain(u, opts);
-    try { return await call(u, opts); } finally { if (u === "/api/logout") sessionStorage.removeItem(KEY); }
+    try { return await call(u, opts); } finally { if (u === "/api/logout") store.removeItem(KEY); }
   };
   const blob = async (u) => {
     const res = await call(u);
@@ -38,7 +40,7 @@
     blob(href).then((b) => {
       if (tab) { tab.opener = null; tab.location = b; return; }
       const d = document.createElement("a");
-      d.href = b; d.download = href.includes("/export") ? "account-export.json" : "file"; d.click();
+      d.href = b; d.download = a.getAttribute("download") || (href.includes("/export") ? "account-export.json" : "file"); d.click();
     }).catch(() => { if (tab) tab.close(); alert("This file could not be opened."); });
   }, true);
 })();

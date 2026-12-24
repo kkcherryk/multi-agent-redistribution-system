@@ -39,6 +39,11 @@
     // ---- post form
     const panel = ui.el("div", { class: "panel" });
     panel.append(ui.el("h2", {}, "Post surplus food"));
+    const need = ui.el("p", { class: "note" });
+    panel.append(need);
+    ui.api("/needs-nearby").then((n) => {
+      if (n.meals) need.textContent = `NGOs near you still need about ${n.meals} meals today.`;
+    }).catch(() => {});
     const f = ui.el("form", { class: "grid2" });
     const field = (label, input, wide) => {
       const w = ui.el("div", wide ? { style: "grid-column:1/-1" } : {});
@@ -147,6 +152,8 @@
       const items = await ui.api("/listings");
       celebrateNewPickups(items);
       list.replaceChildren();
+      if (items.some((x) => x.inspection && x.inspection.outcome !== "rejected"))
+        list.append(ui.el("a", { href: "/api/donation-records", download: "donation-records.csv" }, "Download all donation records"));
       if (!items.length) list.append(ui.el("p", { class: "note" }, "You haven't posted any food yet."));
       for (const it of items) {
         const card = ui.el("div", { class: "listing" });
@@ -172,7 +179,10 @@
                           stored: "Stored at the NGO for later", distributed: `Given from NGO storage to ${h.recipient ? h.recipient.name : "recipient"}`,
                           disposed: "Disposed by the NGO" }[h.kind];
           body.append(ui.el("div", { class: "meta" }, `${where} - ${h.quantity} ${it.unit}, ${fmt(h.created_at)}`));
+          if (h.recipient) body.append(ui.el("div", { class: "meta" }, h.confirmed_by_code ? "✓ Confirmed by the receiver's code" : "Not confirmed by a code"));
+          if (h.disputed) body.append(ui.el("div", { class: "msg err" }, "The receiver says this did not arrive"));
         }
+        if (it.inspection && it.inspection.outcome !== "rejected") body.append(ui.el("a", { href: `/api/listings/${it.id}/record`, download: "donation-record.html" }, "Download donation record"));
         if (it.status === "active") {
           const c = ui.el("button", { type: "button", class: "small danger" }, "Cancel listing");
           c.addEventListener("click", async () => {

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Receive food</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<link rel="icon" href="/static/common/icons/icon-192.png"><link rel="apple-touch-icon" href="/static/common/icons/apple-180.png">
+<link rel="stylesheet" href="/static/receive/receive.css">
+</head><body>
+<header><b>Food Redistribution</b><span id="lang-slot"></span></header>
+<main>
+  <section id="code-card" hidden>
+    <h1 id="who"></h1>
+    <p>Show this code to the NGO only when the food is in your hands.</p>
+    <div id="code" class="code" translate="no" aria-live="off"></div>
+    <div class="bar" aria-hidden="true"><i id="left"></i></div>
+    <p class="small">The code changes every minute.</p>
+    <div id="qr"></div>
+  </section>
+  <section id="list-card" hidden>
+    <h2>Food recorded as given to you</h2>
+    <p class="small">Last 30 days. If something here did not arrive, tell us.</p>
+    <div id="list"></div>
+  </section>
+  <p id="msg" role="status">Loading…</p>
+</main>
+<script src="/static/common/qr.js"></script>
+<script src="/static/common/i18n-core.js"></script>
+<script src="/static/common/i18n.js"></script>
+<script src="/static/receive/receive.js"></script>
+</body></html>

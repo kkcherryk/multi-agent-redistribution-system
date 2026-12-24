@@ -25,7 +25,27 @@ def add_document_expiry(connection: Connection) -> None:
         connection.execute(text("ALTER TABLE documents ADD COLUMN expiry_status VARCHAR(20)"))
 
 
+def add_delivery_proof_needs_push(connection: Connection) -> None:
+    from .models import PushSubscription
+
+    stamp = "DATETIME" if connection.dialect.name == "sqlite" else "TIMESTAMP WITH TIME ZONE"
+    wanted = {
+        "ngo_profiles": {"meals_needed": "INTEGER", "meals_needed_on": "DATE"},
+        "recipients": {"code_key": "VARCHAR(64)", "code_set_at": stamp, "code_last_step": "INTEGER",
+                       "code_fails": "INTEGER NOT NULL DEFAULT 0", "code_locked_until": stamp},
+        "handovers": {"confirmed_by_code": "BOOLEAN", "disputed_at": stamp},
+    }
+    for table, columns in wanted.items():
+        have = {c["name"] for c in inspect(connection).get_columns(table)}
+        for name, kind in columns.items():
+            if name not in have:
+                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {kind}"))
+    connection.execute(text("CREATE INDEX IF NOT EXISTS ix_recipients_code_key ON recipients (code_key)"))
+    PushSubscription.__table__.create(connection, checkfirst=True)
+
+
 def add_trust_history(connection: Connection) -> None:
+    add_delivery_proof_needs_push(connection)  # the code below reads tables through today's models
     from sqlalchemy.orm import Session
     from .models import Account, TrustBalance, TrustOutcome, TrustChange, TrustReview
     from .trust import _ngo_history, _restaurant_history
@@ -41,7 +61,8 @@ def add_trust_history(connection: Connection) -> None:
         db.flush()
 
 
-UPGRADES = (baseline, add_dispatch_policy, add_document_expiry, add_trust_history)
+UPGRADES = (baseline, add_dispatch_policy, add_document_expiry, add_trust_history,
+            add_delivery_proof_needs_push)
 
 
 def migrate(engine: Engine) -> None:
