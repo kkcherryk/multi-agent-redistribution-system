@@ -18,11 +18,12 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .ai_log import ai_failed
 from .models import Account, Document
 
 ID_KIND = "representative_id"
 RENEW_DAYS = 7
-DEFAULT_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
+DEFAULT_VISION_MODEL = "qwen/qwen3.8-27b"  # Groq retires models: see console.groq.com/docs/deprecations
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MAX_IMAGE_BYTES = 3_500_000  # Groq accepts base64 pictures up to about 4 MB
 KNOWN = ("found", "none", "host")  # statuses whose date (or lack of one) can be trusted
@@ -38,13 +39,14 @@ def today() -> date:
     return datetime.now(timezone.utc).date()
 
 
-def _ask_groq(data: bytes, content_type: str, prompt: str = PROMPT) -> str:  # pragma: no cover - needs the network and a key
+def _ask_groq(data: bytes, content_type: str, prompt: str = PROMPT) -> str:
     import httpx
     key = os.environ.get("FRS_GROQ_API_KEY", "").strip()
     model = os.environ.get("FRS_GROQ_VISION_MODEL", "").strip() or DEFAULT_VISION_MODEL
     picture = f"data:{content_type};base64,{base64.b64encode(data).decode()}"
+    extra = {"reasoning_effort": "none"} if model.startswith("qwen/") else {}  # else its thinking uses up the answer
     r = httpx.post(GROQ_URL, timeout=25, headers={"Authorization": f"Bearer {key}"}, json={
-        "model": model, "temperature": 0, "max_completion_tokens": 60,
+        **extra, "model": model, "temperature": 0, "max_completion_tokens": 60,
         "messages": [{"role": "user", "content": [{"type": "text", "text": prompt},
                                                   {"type": "image_url", "image_url": {"url": picture}}]}]})
     r.raise_for_status()
@@ -76,7 +78,8 @@ def read_expiry(data: bytes, content_type: str) -> tuple[str | None, date | None
         return "unreadable", None
     try:
         return parse_answer(_ask_groq(data, content_type))
-    except Exception:  # network, quota, model change - never block the upload
+    except Exception as exc:  # network, quota, model change - never block the upload
+        ai_failed("ID expiry", exc)
         return "unreadable", None
 
 

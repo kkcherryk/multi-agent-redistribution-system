@@ -25,6 +25,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import ai_coordinator, assistant, listings, trust
+from .ai_log import ai_failed
 from .help import ISSUES, REQUEST_LABEL
 from .models import (Account, AccountStatus, Assignment, Event, FoodListing, HelpTicket, ListingEscalation,
                      ListingStatus, NgoProfile, utcnow)
@@ -401,12 +402,13 @@ def chat(db: Session, message: str, history: list[dict]) -> dict:
     try:
         reply = llm.invoke(msgs)
         text = (reply.content if isinstance(reply.content, str) else str(reply.content)).strip()
-    except Exception:  # noqa: BLE001 - any Groq or network problem: keep answering without AI
+    except Exception as exc:  # noqa: BLE001 - any Groq or network problem: keep answering without AI
+        ai_failed("chat", exc)
         return _basic(db, message, f"{AI_DOWN} (the AI service did not answer), so this is the basic answer from "
                                    "the records and rules.")
     if not text:
         return _basic(db, message, f"{AI_DOWN} (the AI service gave an empty answer), so this is the basic answer.")
-    text = scrub(text)
+    text = re.sub(r"【(\d{1,2})[^】]*】", r"[\1]", scrub(text))  # GPT-OSS sometimes writes [2] as 【2】
     if UNSAFE_APPROVAL.search(text):
         return _canned(SAFETY_REPLY)
     cited = sorted({int(n) for n in re.findall(r"\[(\d{1,2})\]", text) if 1 <= int(n) <= len(pieces)})

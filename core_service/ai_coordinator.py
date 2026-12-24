@@ -20,13 +20,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import listings, trust
+from .ai_log import ai_failed
 from .agents import backup as backup_rules
 from .agents.routing import road_km, travel_minutes
 from .models import (Account, AccountStatus, AiSuggestion, BackupRequest, BackupVolunteer, FoodListing,
                      ListingEscalation, ListingNotification, ListingStatus, NgoProfile, utcnow)
 from .notifications import notify
 
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_MODEL = "openai/gpt-oss-120b"  # Groq retires models: see console.groq.com/docs/deprecations
 ACTIONS = ("alert_ngo", "request_backup", "escalate", "wait")
 MAX_SUGGESTIONS = 3
 MAX_STEPS = 16          # LangGraph recursion limit: model and tool steps together
@@ -63,7 +64,8 @@ def default_llm():
     if not s["api_key"]:
         return None
     from langchain_groq import ChatGroq  # imported only when used, to keep the server small
-    return ChatGroq(model=s["model"], api_key=s["api_key"], temperature=0, timeout=40, max_retries=1)
+    extra = {"reasoning_effort": "low"} if s["model"].startswith("openai/gpt-oss") else {}  # quicker, fewer tokens
+    return ChatGroq(model=s["model"], api_key=s["api_key"], temperature=0, timeout=40, max_retries=1, **extra)
 
 
 # ---------------------------------------------------------------- facts the tools return (nothing personal)
@@ -234,6 +236,7 @@ def run(db: Session, llm=None, *, by: str | None = None, bus=None) -> dict:
             messages, stopped = out["messages"], None
         except Exception as exc:  # the model or the network failed, or the step limit was reached
             messages, stopped = [], type(exc).__name__
+            ai_failed("AI coordinator", exc)
         steps = []
         for m in messages[2:]:
             for c in getattr(m, "tool_calls", None) or []:

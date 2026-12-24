@@ -11,6 +11,7 @@ import os
 import re
 
 from . import id_check
+from .ai_log import ai_failed
 
 PROMPT = ("Look at this photo. Does it show real food or drink that could be given away (cooked dishes, rice, bread, "
           "curries, snacks, fruit, vegetables, raw ingredients, packed or boxed food)? Screenshots, maps, documents, "
@@ -42,7 +43,8 @@ def check_photo(data: bytes, content_type: str) -> str | None:
         return None
     try:
         return parse_answer(id_check._ask_groq(data, content_type, PROMPT))
-    except Exception:  # network, quota, model change - never block posting
+    except Exception as exc:  # network, quota, model change - never block posting
+        ai_failed("food photo", exc)
         return None
 
 
