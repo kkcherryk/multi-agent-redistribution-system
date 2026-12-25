@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from core_service.models import Handover
 from core_service.trust import beta_score, bid_trust_penalty, confidence
 from tests.conftest import svc
-from tests.test_fulfilment import act, collect, recipient
+from tests.test_fulfilment import act, arrive, collect, recipient
 from tests.test_listings import now, post, world  # noqa: F401  (world is a fixture)
 
 
@@ -34,6 +34,7 @@ def finish(ngo, rest, how="store", qty=40, **post_over):
         ngo.post(f"/api/pickups/{lid}/release", json={"reason": "bike broke"})
         return lid
     if how == "reject":
+        arrive(ngo, lid)
         ngo.post(f"/api/pickups/{lid}/inspection", json={"decision": "reject", "observed_condition": "spoiled",
                                                          "notes": "smelled sour"})
         return lid

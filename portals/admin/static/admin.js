@@ -170,6 +170,12 @@
     return parts.join("; ") || "-";
   }
 
+  function outcomeCell(l) {
+    const c = td(outcome(l));
+    for (const h of l.handovers || []) if (h.photos && h.photos.length) c.append(ui.proofPhotos(l.id, h.photos));
+    return c;
+  }
+
   async function loadStorage() {
     const rows = await ui.api("/storage");
     const tb = $("storage");
@@ -199,7 +205,7 @@
       const a = l.assignment;
       tr.append(td(fmt(l.created_at)), td(l.restaurant.name), td(food), td(`${l.quantity} ${l.unit}`),
                 td(fmt(l.expires_at)), td(ui.statusChip(l.status)), td(String(l.notified_agents)),
-                td(a ? `${a.representative_name} (${a.ngo_name})` : "-"), td(outcome(l)));
+                td(a ? `${a.representative_name} (${a.ngo_name})` : "-"), outcomeCell(l));
       const actionCell = ui.el("td");
       if (l.status === "active") {
         const esc = ui.el("button", { type: "button", class: "small", title: "Ask a backup collector now" }, "Escalate");

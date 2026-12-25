@@ -124,12 +124,16 @@ def run_story(host, rest, ngo, *, host_email: str, host_password: str, tag: str 
     check(rest_view["assignment"]["phone"] == f"+91 93{num}", "restaurant cannot see the collector's phone")
     step("NGO accepted; the restaurant was notified and can see the collector's phone")
     ok_json(ngo.post(f"/api/pickups/{lid}/start", json={}), "start pickup")
+    number = [x for x in ok_json(rest.get("/api/listings"), "restaurant listings") if x["id"] == lid][0]["assignment"]["pickup_number"]
+    ok_json(ngo.post(f"/api/pickups/{lid}/arrive", json={"number": number}), "restaurant's number")
     ok_json(ngo.post(f"/api/pickups/{lid}/inspection", json={"decision": "collect", "actual_quantity": 40,
                                                              "observed_condition": "good"}), "inspection")
     step("Agent started the trip, checked the food (40 of 40, good) and collected it")
     rcp = ok_json(ngo.post("/api/recipients", json={"name": "Sunshine Orphanage", "kind": "orphanage",
                                                     "address": "8 Lake Rd, Bengaluru", "latitude": 12.97,
                                                     "longitude": 77.61}), "add recipient", 201)
+    ok_json(ngo.post(f"/api/listings/{lid}/delivery-photos",
+                     files=[("photos", (f"{i}.png", PNG + bytes([i]), "image/png")) for i in (1, 2)]), "delivery photos", 201)
     done_view = ok_json(ngo.post(f"/api/pickups/{lid}/deliver",
                                  json={"recipient_id": rcp["id"], "received_by": "Sister Mary"}), "deliver")
     check(done_view["status"] == "delivered", "food is not marked delivered")

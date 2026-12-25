@@ -102,6 +102,7 @@ class RestaurantProfile(Base):
     latitude: Mapped[float] = mapped_column(Float)
     longitude: Mapped[float] = mapped_column(Float)
     licence_number: Mapped[str] = mapped_column(String(60))
+    pickup_number: Mapped[str | None] = mapped_column(String(6), unique=True, nullable=True)  # handover_proof.py
     additional_info: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
 
@@ -268,6 +269,9 @@ class Assignment(Base):
     status: Mapped[str] = mapped_column(String(20), default="accepted", index=True)
     distance_km: Mapped[float] = mapped_column(Float)
     accepted_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    arrived_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # restaurant's number entered
+    code_fails: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    code_locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class Inspection(Base):
@@ -326,6 +330,21 @@ class Handover(Base):
     disputed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # "We did not get this"
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class DeliveryPhoto(Base):
+    """One of the two photos taken when food is handed over. ``handover_id`` is empty until the delivery is submitted."""
+
+    __tablename__ = "delivery_photos"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    listing_id: Mapped[str] = mapped_column(ForeignKey("food_listings.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    handover_id: Mapped[int | None] = mapped_column(ForeignKey("handovers.id", ondelete="CASCADE"), index=True, nullable=True)
+    content_type: Mapped[str] = mapped_column(String(60))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    storage_key: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 
 
 class StorageItem(Base):

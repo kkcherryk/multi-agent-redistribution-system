@@ -6,13 +6,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import fulfilment
+from . import fulfilment, handover_proof
 from .models import Account, Recipient, StorageItem
 from .schemas import validate_phone
 
 
 class ReasonIn(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
+
+
+class ArriveIn(BaseModel):
+    number: str = Field(max_length=20)  # the restaurant's 6-digit number (handover_proof.py)
 
 
 class InspectionIn(BaseModel):
@@ -75,6 +79,12 @@ def build_router(*, get_db, caller_portal, require_admin, radius_km: float, pick
     def start(listing_id: str, agent_id: str = Query(...), portal: str = Depends(caller_portal),
               db: Session = Depends(get_db)):
         fulfilment.start_trip(db, agent(db, agent_id, portal), listing_id)
+        return done(db, listing_id)
+
+    @r.post("/pickups/{listing_id}/arrive")
+    def arrive(listing_id: str, body: ArriveIn, agent_id: str = Query(...), portal: str = Depends(caller_portal),
+               db: Session = Depends(get_db)):
+        handover_proof.arrive(db, agent(db, agent_id, portal), listing_id, body.number)
         return done(db, listing_id)
 
     @r.post("/pickups/{listing_id}/release")

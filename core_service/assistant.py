@@ -72,8 +72,8 @@ def rules() -> list[dict]:
                  "Trust influences ranking but never automatically blocks participation."},
         {"title": "Trusting a restaurant's food", "keys": "trust restaurant food safe safety quality check checked inspect inspection licence verified surplus genuine fake",
          "text": "A restaurant must be verified by the host, with its food licence and documents, before it can post. Every "
-                 "post needs a photo, the time the food was cooked and a best-before time. When an NGO collects it, the NGO "
-                 "checks the food: full quantity, less than listed, or rejected (spoiled or wrong food). Those checks build "
+                 "post needs a photo, the time the food was cooked and a best-before time. When an NGO comes to collect it, the NGO "
+                 "enters the restaurant's own 6-digit number, then checks the food: full quantity, less than listed, or rejected (spoiled or wrong food). Those checks build "
                  "the restaurant's trust score: the full amount is a success, rejections and short quantities "
                  "need review before deductions. Three rejections or two short quantities in 7 days are flagged for the host."},
         {"title": "One place, one account", "keys": "duplicate second two accounts same place phone licence registration",
@@ -122,7 +122,8 @@ def rules() -> list[dict]:
         {"title": "Where the food goes", "keys": "destination drop deliver delivered delivery recipient recipients orphanage shelter home storage store where go goes",
          "text": "After collecting, the NGO takes the food to its nearest recipient (an orphanage, shelter, old-age home and "
                  "so on, marked on a map) or, if it has none, to its own storage. Recipients saved more than "
-                 f"{fulfilment.MAX_RECIPIENT_KM:g} km from the NGO are treated as a wrong place and never used for routes."},
+                 f"{fulfilment.MAX_RECIPIENT_KM:g} km from the NGO are treated as a wrong place and never used for routes. "
+                 "Handing food over needs two photos; the restaurant, the NGO and the host can see them for 90 days."},
         {"title": "Privacy and how long data is kept", "keys": "privacy data kept keep long delete deleted retention erase export location phone",
          "text": f"Movement trails are deleted after {RETENTION_DAYS['location_pings']} days and agent messages after "
                  f"{RETENTION_DAYS['agent_messages']} days. Phone numbers are shared only between the restaurant and the NGO, "

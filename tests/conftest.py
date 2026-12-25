@@ -46,6 +46,9 @@ def test_database_url():
         engine.dispose()
 
 
+CORE = {}  # the core app of the running test, for helpers that must look something up in its database
+
+
 @pytest.fixture
 def core_app(tmp_path, test_database_url):
     app = create_core_app(test_database_url, SERVICE_KEYS, upload_dir=tmp_path / "uploads",
@@ -53,6 +56,7 @@ def core_app(tmp_path, test_database_url):
     with sessionmaker(app.state.engine)() as s:
         accounts.create_account(s, role="host", email=HOST_EMAIL, password=HOST_PASSWORD, display_name="Test Host")
         s.commit()
+    CORE["app"] = app
     yield app
     app.state.engine.dispose()
 

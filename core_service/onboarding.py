@@ -114,7 +114,7 @@ def missing_items(db: Session, account: Account) -> list[str]:
 def profile_dict(profile) -> dict | None:
     if profile is None:
         return None
-    return {c.name: getattr(profile, c.name) for c in profile.__table__.columns if c.name != "account_id"}
+    return {c.name: getattr(profile, c.name) for c in profile.__table__.columns if c.name not in ("account_id", "pickup_number")}
 
 
 def onboarding_view(db: Session, account: Account) -> dict:

@@ -136,6 +136,15 @@ class CoreClient:
         return self._request("POST", f"/internal/pickups/{listing_id}/{action}", params={"agent_id": agent_id},
                              json=body or {})
 
+    def add_delivery_photos(self, listing_id: str, agent_id: str, photos: list[tuple[str, bytes, str]]) -> dict:
+        return self._request("POST", f"/internal/listings/{listing_id}/delivery-photos", params={"agent_id": agent_id},
+                             files=[("photos", p) for p in photos])
+
+    def delivery_photo(self, listing_id: str, photo_id: str, viewer_id: str | None = None) -> tuple[bytes, str]:
+        resp = self._send("GET", f"/internal/listings/{listing_id}/delivery-photos/{photo_id}",
+                          params={"viewer_id": viewer_id} if viewer_id else None)
+        return resp.content, resp.headers.get("content-type", "application/octet-stream")
+
     def recipients(self, agent_id: str) -> list[dict]:
         return self._request("GET", f"/internal/agents/{agent_id}/recipients")
 

@@ -215,6 +215,10 @@ def create_admin_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     def storage(_: dict = Depends(host)):
         return core.all_storage()
 
+    @app.get("/api/listings/{listing_id}/delivery-photos/{photo_id}")
+    def delivery_photo(listing_id: str, photo_id: str, _: dict = Depends(host)):
+        return document_response(*core.delivery_photo(listing_id, photo_id))
+
     @app.get("/api/listings/{listing_id}/photo")
     def listing_photo(listing_id: str, _: dict = Depends(host)):
         return document_response(*core.listing_photo(listing_id))

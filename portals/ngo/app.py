@@ -3,16 +3,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 
-from portals.common import create_portal_app, default_core_client, document_response
+from portals.common import MAX_UPLOAD_BYTES, create_portal_app, default_core_client, document_response
 from shared.core_client import CoreClient
 
 STATIC = Path(__file__).resolve().parent / "static"
 
 
-PICKUP_ACTIONS = ("start", "release", "inspection", "deliver", "store", "dispose")
+PICKUP_ACTIONS = ("start", "arrive", "release", "inspection", "deliver", "store", "dispose")
 
 
 class AvailabilityIn(BaseModel):
@@ -52,6 +52,22 @@ def create_ngo_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
         if action not in PICKUP_ACTIONS:
             raise HTTPException(status_code=404, detail="unknown action")
         return core.pickup_action(listing_id, action, account["id"], body)
+
+    @app.post("/api/listings/{listing_id}/delivery-photos", status_code=201)
+    async def add_delivery_photos(listing_id: str, photos: list[UploadFile] = File(...), account: dict = Depends(agent)):
+        if len(photos) != 2:
+            raise HTTPException(status_code=422, detail="take 2 photos of the delivery")
+        out = []
+        for p in photos:
+            blob = await p.read(MAX_UPLOAD_BYTES + 1)
+            if len(blob) > MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="the photo is larger than 5 MB")
+            out.append((p.filename or "photo", blob, p.content_type or "application/octet-stream"))
+        return core.add_delivery_photos(listing_id, account["id"], out)
+
+    @app.get("/api/listings/{listing_id}/delivery-photos/{photo_id}")
+    def delivery_photo(listing_id: str, photo_id: str, account: dict = Depends(agent)):
+        return document_response(*core.delivery_photo(listing_id, photo_id, viewer_id=account["id"]))
 
     # ---- Phase 5 (Module 10): live location sharing for the host map
     @app.put("/api/location")

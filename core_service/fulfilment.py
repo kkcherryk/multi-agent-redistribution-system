@@ -10,6 +10,7 @@ from .models import (Account, Assignment, AssignmentStatus, FoodListing, Handove
                      NgoProfile, Recipient, StorageItem, utcnow)
 from .onboarding import RuleError
 from .receivers import check_code
+from .handover_proof import attach_photos, photo_ids
 
 RECIPIENT_KINDS = ("orphanage", "shelter", "old_age_home", "community_kitchen", "slum_community", "other")
 OBSERVED_CONDITIONS = ("fresh", "good", "fair", "spoiled")
@@ -79,6 +80,8 @@ def inspect(db: Session, agent: Account, listing_id: str, *, decision: str, actu
             observed_condition: str, notes: str | None) -> Inspection:
     listing, a = _assignment_for(db, agent, listing_id)
     _require(a, AssignmentStatus.ACCEPTED, AssignmentStatus.EN_ROUTE, action="record the food check")
+    if a.arrived_at is None:
+        raise RuleError("enter the restaurant's 6-digit number first", 409)
     if observed_condition not in OBSERVED_CONDITIONS:
         raise RuleError("condition must be fresh, good, fair or spoiled", 422)
     notes = (notes or "").strip() or None
@@ -145,6 +148,8 @@ def deliver(db: Session, agent: Account, listing_id: str, *, recipient_id: str, 
     h = Handover(listing_id=listing.id, agent_id=agent.id, kind="delivered", quantity=qty, recipient_id=recipient.id,
                  received_by=received_by[:120], confirmed_by_code=proven, notes=(notes or "").strip() or None)
     db.add(h)
+    db.flush()
+    attach_photos(db, h)
     listing.status = ListingStatus.DELIVERED
     record_event(db, "food.delivered", portal="ngo", actor_id=agent.id, subject_id=listing.id,
                  recipient=recipient.name, quantity=qty, unit=listing.unit, confirmed_by_code=proven)
@@ -227,6 +232,8 @@ def distribute(db: Session, agent: Account, item_id: str, *, recipient_id: str, 
                  recipient_id=recipient.id, storage_item_id=item.id, received_by=received_by[:120], confirmed_by_code=proven,
                  notes=(notes or "").strip() or None)
     db.add(h)
+    db.flush()
+    attach_photos(db, h)
     record_event(db, "food.distributed", portal="ngo", actor_id=agent.id, subject_id=item.listing_id,
                  recipient=recipient.name, quantity=quantity, remaining=remaining, confirmed_by_code=proven)
     db.flush()
@@ -279,6 +286,7 @@ def fulfilment_view(db: Session, listing_id: str) -> dict:
         r = db.get(Recipient, h.recipient_id) if h.recipient_id else None
         handovers.append({"kind": h.kind, "quantity": h.quantity, "received_by": h.received_by, "notes": h.notes,
                           "recipient": {"name": r.name, "kind": r.kind} if r else None, "confirmed_by_code": bool(h.confirmed_by_code), "disputed": h.disputed_at is not None,
+                          "photos": photo_ids(db, h.id),
                           "created_at": h.created_at})
     return {
         "inspection": None if insp is None else {

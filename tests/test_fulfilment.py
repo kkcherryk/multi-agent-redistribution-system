@@ -6,9 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from core_service import fulfilment
-from core_service.models import Account, Assignment, FoodListing, StorageItem
+from core_service.models import Account, Assignment, FoodListing, RestaurantProfile, StorageItem
 from core_service.onboarding import RuleError
-from tests.conftest import svc
+from tests.conftest import CORE, svc
+from tests.test_onboarding import JPEG
 from tests.test_listings import now, post, world  # noqa: F401  (world is a fixture)
 
 ORPHANAGE = {"name": "Sunshine Orphanage", "kind": "orphanage", "address": "8 Lake Rd, Bengaluru",
@@ -23,10 +24,27 @@ def accepted(world):
 
 
 def act(client, listing_id, action, **body):
+    if action == "deliver":
+        photos(client, listing_id)
     return client.post(f"/api/pickups/{listing_id}/{action}", json=body)
 
 
+def photos(client, listing_id, blobs=(JPEG + b"1", JPEG + b"2")):
+    """The two photos a delivery needs."""
+    return client.post(f"/api/listings/{listing_id}/delivery-photos",
+                       files=[("photos", (f"{i}.jpg", b, "image/jpeg")) for i, b in enumerate(blobs)])
+
+
+def arrive(client, listing_id):
+    """Enter the restaurant's permanent number, as if they had read it out."""
+    with sessionmaker(CORE["app"].state.engine)() as db:
+        food = db.get(FoodListing, listing_id)
+        number = db.get(RestaurantProfile, food.restaurant_id).pickup_number
+    return act(client, listing_id, "arrive", number=number or "")
+
+
 def collect(client, listing_id, qty=40, **extra):
+    arrive(client, listing_id)
     return act(client, listing_id, "inspection", decision="collect", actual_quantity=qty,
                observed_condition="good", **extra)
 
@@ -125,11 +143,13 @@ def test_partial_quantity_needs_note(world, accepted):
     {"decision": "reject", "observed_condition": "spoiled"},                          # reject needs a reason
 ])
 def test_inspection_validation(world, accepted, body):
+    arrive(world["ngo"], accepted)
     assert world["ngo"].post(f"/api/pickups/{accepted}/inspection", json=body).status_code == 422
 
 
 def test_reject_closes_listing_and_frees_agent(world, accepted):
     ngo = world["ngo"]
+    arrive(ngo, accepted)
     r = act(ngo, accepted, "inspection", decision="reject", observed_condition="spoiled", notes="Food smelled sour")
     assert r.status_code == 200 and r.json()["status"] == "rejected"
     assert world["rest"].get("/api/listings").json()[0]["inspection"]["notes"] == "Food smelled sour"
@@ -248,8 +268,10 @@ def test_store_then_distribute_in_parts(world, accepted):
     rid = recipient(ngo)
     assert ngo.post(f"/api/storage/{item}/distribute",
                     json={"recipient_id": rid, "quantity": 50, "received_by": "Sister Mary"}).status_code == 422
+    photos(ngo, accepted)
     s1 = ngo.post(f"/api/storage/{item}/distribute", json={"recipient_id": rid, "quantity": 25, "received_by": "Sister Mary"})
     assert s1.json()["remaining_quantity"] == 15 and s1.json()["status"] == "in_stock"
+    photos(ngo, accepted)
     s2 = ngo.post(f"/api/storage/{item}/distribute", json={"recipient_id": rid, "quantity": 15, "received_by": "Sister Mary"})
     assert s2.json()["status"] == "distributed"
     assert ngo.post(f"/api/storage/{item}/dispose", json={"reason": "x"}).status_code == 409
@@ -271,6 +293,7 @@ def test_stale_stock_update_is_rejected(core_app, world, accepted, action):
     with sessionmaker(core_app.state.engine)() as db:
         item = db.get(StorageItem, item_id)
         agent = db.get(Account, item.ngo_id)
+        photos(ngo, accepted)
         response = ngo.post(f"/api/storage/{item_id}/distribute",
                             json={"recipient_id": recipient_id, "quantity": 25, "received_by": "Sister Mary"})
         assert response.status_code == 200

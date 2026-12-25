@@ -43,6 +43,10 @@ def create_restaurant_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAP
     def cancel(listing_id: str, account: dict = Depends(me)):
         return core.cancel_listing(listing_id, account["id"])
 
+    @app.get("/api/listings/{listing_id}/delivery-photos/{photo_id}")
+    def delivery_photo(listing_id: str, photo_id: str, account: dict = Depends(me)):
+        return document_response(*core.delivery_photo(listing_id, photo_id, viewer_id=account["id"]))
+
     @app.get("/api/listings/{listing_id}/photo")
     def photo(listing_id: str, account: dict = Depends(me)):
         return document_response(*core.listing_photo(listing_id, viewer_id=account["id"]))

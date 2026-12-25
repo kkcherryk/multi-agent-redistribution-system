@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker
 
 from core_service.models import AgentLocation
 from tests.conftest import svc
-from tests.test_fulfilment import collect
+from tests.test_fulfilment import collect, photos
 from tests.test_listings import now, post, world  # noqa: F401  (world is a fixture)
 
 HERE = {"latitude": 12.9750, "longitude": 77.6060, "accuracy_m": 12}
@@ -96,6 +96,7 @@ def test_map_hides_finished_listings_and_counts_deliveries(world):
     ngo.post(f"/api/listings/{listing_id}/accept")
     collect(ngo, listing_id)
     rid = ngo.post("/api/recipients", json={"name": "Hope Home", "kind": "shelter", "address": "1 A St"}).json()["id"]
+    photos(ngo, listing_id)
     ngo.post(f"/api/pickups/{listing_id}/deliver", json={"recipient_id": rid, "received_by": "Anil"})
     m = host.get("/api/map").json()
     assert m["listings"] == [] and m["summary"]["delivered"] == 1

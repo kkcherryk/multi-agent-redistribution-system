@@ -28,6 +28,18 @@
     return node;
   }
 
+  // The two photos of a delivery, small, each opening in full size.
+  function proofPhotos(listingId, ids) {
+    const row = el("div", { class: "proof-photos" });
+    ids.forEach((id, i) => {
+      const url = `/api/listings/${listingId}/delivery-photos/${id}`;
+      const a = el("a", { href: url, target: "_blank", rel: "noopener", "aria-label": `Delivery photo ${i + 1}` });
+      a.append(el("img", { src: url, alt: `Delivery photo ${i + 1}`, loading: "lazy" }));
+      row.append(a);
+    });
+    return row;
+  }
+
   function statusChip(status) {
     return el("span", { class: "status " + status }, STATUS_LABEL[status] || status);
   }
@@ -171,7 +183,7 @@
     return box;
   }
 
-  const ui = { api, el, trustPanel, statusChip, badge, badgeRow, showMsg, refreshInbox: loadInbox,
+  const ui = { api, el, proofPhotos, trustPanel, statusChip, badge, badgeRow, showMsg, refreshInbox: loadInbox,
                refreshMe: async () => renderProfile(await api("/me")),
                signedIn: (acc) => renderProfile(acc) };
   window.FRS = ui;

@@ -101,7 +101,8 @@ def test_purge_deletes_only_old_records(core_app, world):
         result = purge(db)
         db.commit()
         assert result == {"location_pings": 1, "stale_locations": 1, "read_notifications": 1,
-                          "unread_notifications": 1, "agent_messages": 1, "pickup_messages": 0, "sign_in_events": 1}
+                          "unread_notifications": 1, "agent_messages": 1, "pickup_messages": 0, "sign_in_events": 1,
+                          "delivery_photos": 0}
         assert db.query(LocationPing).count() == 1                       # the recent one stays
         assert db.query(Event).filter(Event.type == "listing.created", Event.created_at < utcnow() - timedelta(days=100)).count() == 1  # audit kept
 
@@ -116,7 +117,7 @@ def test_housekeeping_agent_runs_hourly_and_host_can_purge(core_app, world):
         assert agent.last_purge == first  # not again within the hour
     r = world["host"].post("/api/privacy/purge").json()
     assert set(r["deleted"]) == {"location_pings", "stale_locations", "read_notifications", "unread_notifications",
-                                 "agent_messages", "pickup_messages", "sign_in_events"}
+                                 "agent_messages", "pickup_messages", "sign_in_events", "delivery_photos"}
     policy = world["host"].get("/api/privacy").json()
     assert policy["retention_days"]["location_pings"] == 7 and policy["rules"]
 

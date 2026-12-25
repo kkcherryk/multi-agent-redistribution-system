@@ -17,7 +17,7 @@ from core_service import needs, push, receivers
 from core_service.models import NgoProfile, Notification, PushSubscription, Recipient, utcnow
 from landing.app import create_landing_app
 from tests.conftest import svc
-from tests.test_fulfilment import accepted, act, collect, recipient  # noqa: F401
+from tests.test_fulfilment import accepted, act, collect, photos, recipient  # noqa: F401
 from tests.test_listings import post, world  # noqa: F401
 
 
@@ -117,6 +117,7 @@ def test_storage_also_needs_the_code(world, accepted, core):
     assert ngo.post(f"/api/storage/{item}/distribute", json=body).status_code == 422
     assert ngo.get("/api/storage").json()[0]["remaining_quantity"] == 40
     code = page(core, token).json()["code"]
+    photos(ngo, accepted)
     assert ngo.post(f"/api/storage/{item}/distribute", json={**body, "code": code}).status_code == 200
 
 

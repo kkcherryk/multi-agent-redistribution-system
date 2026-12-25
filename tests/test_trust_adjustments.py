@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from core_service.models import FoodListing, TrustOutcome
 from core_service.trust_rules import late_code, level, step
-from tests.test_fulfilment import accepted, act, collect, recipient
+from tests.test_fulfilment import accepted, act, collect, photos, recipient
 from tests.test_help import ask
 from tests.test_listings import now, world
 from tests.test_trust import finish
@@ -128,6 +128,7 @@ def test_final_distribution_only_and_duplicate_batch(world):
     item = ngo.get("/api/storage").json()[0]["id"]
     rid = recipient(ngo)
     for expected in [50, 53]:
+        photos(ngo, ngo.get("/api/storage").json()[0]["listing_id"])
         assert ngo.post(f"/api/storage/{item}/distribute", json={
             "recipient_id": rid, "quantity": 20, "received_by": "Mary"}).is_success
         assert own(ngo)["score"] == expected

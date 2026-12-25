@@ -125,6 +125,82 @@
     return [rw, rec];
   }
 
+  const kmBetween = (a, b, c, d) => {
+    const rad = Math.PI / 180, x = (d - b) * rad * Math.cos((a + c) / 2 * rad), y = (c - a) * rad;
+    return 6371 * Math.hypot(x, y);
+  };
+  // Nearest place to the restaurant first, the same one the suggested route goes to; places not on the map come last.
+  function nearestFirst(it) {
+    const far = (r) => (r.location_ok ? kmBetween(it.latitude, it.longitude, r.latitude, r.longitude) : Infinity);
+    return [...recipients].sort((a, b) => { const x = far(a), y = far(b); return x === y ? 0 : x - y; });
+  }
+
+  // Address and directions of the chosen place. The floating map follows the choice.
+  function placeLine(ui, rec, it) {
+    const line = ui.el("div", { class: "note", style: "margin-top:6px;overflow-wrap:anywhere" });
+    const draw = () => {
+      line.replaceChildren();
+      const r = recipients.find((x) => String(x.id) === rec.value);
+      if (!r) return null;
+      const to = r.location_ok ? `${r.latitude},${r.longitude}` : r.address;
+      line.append(ui.el("span", { translate: "no" }, r.address), " · ",
+        ui.el("a", { href: "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(to), target: "_blank", rel: "noopener" }, "Get directions"));
+      return r;
+    };
+    rec.addEventListener("change", () => {
+      const r = draw();
+      if (r && r.location_ok && window.FRSNav)
+        window.FRSNav.show({ id: it.id, step: "drop", lat: r.latitude, lon: r.longitude, name: r.name });
+    });
+    draw();
+    return line;
+  }
+
+  // Phone photos are large, so they are made smaller first. This also removes the place stored inside the photo.
+  async function smaller(file) {
+    const img = await createImageBitmap(file).catch(() => { throw new Error("That file is not a photo. Use a JPEG, PNG or WEBP picture."); });
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    if (img.close) img.close();
+    return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("The photo could not be read."))), "image/jpeg", 0.8));
+  }
+
+  // The two photos every delivery needs. On a phone each box opens the camera.
+  function deliveryPhotos(ui) {
+    const shots = [null, null];
+    const box = ui.el("div", { class: "proof", role: "group", "aria-label": "2 photos of the delivery" });
+    box.append(ui.el("strong", {}, "Take 2 photos of the delivery"));
+    const row = ui.el("div", { class: "proof-row" }), msg = ui.el("div", { class: "msg err", role: "alert" });
+    shots.forEach((_, i) => {
+      const pick = ui.el("label", { class: "proof-pick" });
+      const file = ui.el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", capture: "environment" });
+      const text = ui.el("span", {}, `Photo ${i + 1}`), pic = ui.el("img", { alt: "" });
+      pic.hidden = true;
+      pick.append(file, pic, text);
+      file.addEventListener("change", async () => {
+        if (!file.files[0]) return;
+        msg.textContent = "";
+        try {
+          shots[i] = await smaller(file.files[0]);
+          if (pic.src) URL.revokeObjectURL(pic.src);
+          pic.src = URL.createObjectURL(shots[i]); pic.hidden = false;
+          text.textContent = "Change"; file.setAttribute("aria-label", `Change photo ${i + 1}`);
+          pick.classList.add("done");
+        } catch (e) { msg.textContent = e.message; }
+        file.value = "";
+      });
+      row.append(pick);
+    });
+    box.append(row, ui.el("div", { class: "note" }, "Show the food at the place. Please keep children's faces out of the photos."), msg);
+    return { el: box, async send(listingId) {
+      if (shots.some((s) => !s)) throw new Error("Take 2 photos of the delivery before you submit it.");
+      const fd = new FormData();
+      shots.forEach((s, i) => fd.append("photos", s, `delivery-${i + 1}.jpg`));
+      await ui.api(`/listings/${listingId}/delivery-photos`, { method: "POST", body: fd });
+    } };
+  }
+
   function celebrateDelivery(recipientId, what) {
     if (!window.FRSCelebrate) return;
     const r = recipients.find((x) => String(x.id) === String(recipientId));
@@ -155,6 +231,7 @@
       box.append(ui.el("div", {}, `${fmt(h.created_at)} - ${text}`));
       if (h.recipient) box.append(ui.el("div", {}, h.confirmed_by_code ? "✓ Confirmed by the receiver's code" : "Not confirmed by a code"));
       if (h.disputed) box.append(ui.el("div", { class: "msg err" }, "The receiver says this did not arrive"));
+      if (h.photos && h.photos.length) box.append(ui.proofPhotos(it.id, h.photos));
     }
     if (it.inspection && it.inspection.outcome !== "rejected") box.append(ui.el("a", { href: `/api/listings/${it.id}/record`, download: "donation-record.html" }, "Download donation record"));
     return box;
@@ -242,9 +319,26 @@
       row.append(back);
       wrap.append(row);
 
+      if (!it.assignment.arrived_at) {  // first the restaurant's own number, then the food check
+        const ask = ui.el("form", { class: "card", style: "margin-top:10px" });
+        ask.append(ui.el("strong", {}, "At the restaurant"),
+          ui.el("p", { class: "note" }, "Ask the restaurant for their 6-digit number and enter it here. Then you can check the food."));
+        const [w, num] = input(ui, { inputmode: "numeric", autocomplete: "off", maxlength: "7", placeholder: "6 digits", required: "" }, "Restaurant's number");
+        const yes = ui.el("button", { type: "submit", class: "primary", style: "width:auto;margin-top:10px" }, "Confirm number");
+        ask.append(w, yes);
+        ask.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          yes.disabled = true;
+          await run(() => post(ui, `${base}/arrive`, { number: num.value }))();
+          yes.disabled = false;
+        });
+        wrap.append(ask, msg);
+        return wrap;
+      }
+
       // Food check at the restaurant (Module 8)
       const form = ui.el("div", { class: "card", style: "margin-top:10px" });
-      form.append(ui.el("strong", {}, "Food check at the restaurant"));
+      form.append(ui.el("strong", {}, "Food check at the restaurant"), ui.el("div", { class: "note" }, "✓ Restaurant's number confirmed"));
       const g = ui.el("div", { class: "grid2" });
       const [qw, qty] = input(ui, { type: "number", min: "0", step: "0.1", value: String(it.quantity) }, `Quantity you received (${it.unit})`);
       const [cw, cond] = select(ui, [["good", "Good"], ["fresh", "Fresh"], ["fair", "Fair"], ["spoiled", "Spoiled"]], "Condition you observed");
@@ -264,14 +358,18 @@
       form.append(ui.el("strong", {}, "Hand over the food"));
       if (!recipients.length) form.append(ui.el("p", { class: "note" }, "Add a recipient below (orphanage, shelter, old-age home…) to deliver food, or store it at the NGO."));
       const g = ui.el("div", { class: "grid2" });
-      const [rw, rec] = recipientPicker(ui, recipients.map((r) => [r.id, `${r.name} (${KIND[r.kind]})`]), "Recipient");
+      const [rw, rec] = recipientPicker(ui, nearestFirst(it).map((r) => [r.id, `${r.name} (${KIND[r.kind]})`]), "Recipient");
+      rw.append(placeLine(ui, rec, it));
       const [bw, by] = input(ui, { maxlength: "120", placeholder: "Name of the person who received it" }, "Received by");
-      const proof = codeField(ui, rec);
+      const proof = codeField(ui, rec), photos = deliveryPhotos(ui);
       g.append(rw, bw, ...proof.parts);
+      if (recipients.length) g.append(photos.el);
       const deliver = ui.el("button", { type: "button", class: "primary", style: "width:auto;margin-top:8px" }, "Confirm delivery");
       deliver.disabled = !recipients.length;
       deliver.addEventListener("click", run(async () => {
         const qty = it.inspection ? it.inspection.actual_quantity : it.quantity;
+        if (by.value.trim().length < 2) throw new Error("Enter the name of the person who received the food.");
+        await photos.send(it.id);
         await post(ui, `${base}/deliver`, { recipient_id: rec.value, received_by: by.value, code: proof.value() });
         celebrateDelivery(rec.value, `${it.food_type} (${qty} ${it.unit})`);
       }));
@@ -445,12 +543,15 @@
           const [rw, rec] = recipientPicker(ui, recipients.map((r) => [r.id, r.name]), "Give to");
           const [qw, qty] = input(ui, { type: "number", min: "0.1", step: "0.1", value: String(s.remaining_quantity) }, `Quantity (${s.unit})`);
           const [bw, by] = input(ui, { maxlength: "120" }, "Received by");
-          const proof = codeField(ui, rec);
+          const proof = codeField(ui, rec), photos = deliveryPhotos(ui);
           g.append(rw, qw, bw, ...proof.parts);
+          if (recipients.length) g.append(photos.el);
           const give = ui.el("button", { type: "button", class: "small" }, "Give out");
           give.disabled = !recipients.length;
           give.addEventListener("click", async () => {
             try {
+              if (by.value.trim().length < 2) throw new Error("Enter the name of the person who received the food.");
+              await photos.send(s.listing_id);
               await ui.api(`/storage/${s.id}/distribute`, { method: "POST", body: JSON.stringify({ recipient_id: rec.value, quantity: Number(qty.value), received_by: by.value, code: proof.value() }) });
               celebrateDelivery(rec.value, `${s.food_type} (${Number(qty.value)} ${s.unit})`);
               await window.FRSFeedReload();

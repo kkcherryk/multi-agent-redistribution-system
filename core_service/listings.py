@@ -323,6 +323,8 @@ def accept_listing(db: Session, agent: Account, listing_id: str, radius_km: floa
     if claimed != 1:
         db.rollback()
         raise RuleError("this food has already been taken or is no longer available")
+    from .handover_proof import ensure_number
+    ensure_number(db, listing.restaurant_id)  # shown to the restaurant from now on
     assignment = Assignment(listing_id=listing.id, agent_id=agent.id, distance_km=round(dist, 3))
     db.add(assignment)
     try:
@@ -363,6 +365,7 @@ def listing_view(db: Session, listing: FoodListing, *, audience: str) -> dict:
         agent = db.get(Account, assignment.agent_id)
         ngo = db.get(NgoProfile, assignment.agent_id)
         view["assignment"] = {"id": assignment.id, "status": assignment.status, "accepted_at": assignment.accepted_at,
+                              "arrived_at": assignment.arrived_at,
                               "distance_km": assignment.distance_km, "agent_id": assignment.agent_id,
                               "ngo_name": agent.display_name if agent else None,
                               "representative_name": ngo.representative_name if ngo else None,
@@ -375,6 +378,8 @@ def listing_view(db: Session, listing: FoodListing, *, audience: str) -> dict:
             view["chat_unread"] = pickup_chat.unread(db, assignment.id, viewer)
             if audience == "restaurant" and listing.status in ListingStatus.IN_PROGRESS:
                 view["assignment"]["trust"] = pickup_chat.trust_badge(db, assignment.agent_id)
+                if listing.status == ListingStatus.ASSIGNED and rprofile:  # only the restaurant ever sees its number
+                    view["assignment"]["pickup_number"] = rprofile.pickup_number
     from .fulfilment import fulfilment_view  # local import: fulfilment depends on this module
     view.update(fulfilment_view(db, listing.id))
     if audience == "admin":

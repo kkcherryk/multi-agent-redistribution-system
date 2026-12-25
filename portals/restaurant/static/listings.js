@@ -167,6 +167,14 @@
           const a = it.assignment;
           body.append(ui.el("div", { class: "callout ok" },
             `Collector: ${a.representative_name} (${a.ngo_name}) - accepted ${fmt(a.accepted_at)}`));
+          if (a.pickup_number) {
+            const n = ui.el("div", { class: "pin-card" });
+            n.append(ui.el("div", { class: "note" }, "Your pickup number"),
+              ui.el("div", { class: "pin", translate: "no" }, `${a.pickup_number.slice(0, 3)} ${a.pickup_number.slice(3)}`),
+              ui.el("div", { class: "note" }, a.arrived_at ? "✓ The NGO entered your number and is checking the food"
+                : "Tell it only to the person who comes to collect the food. It is your permanent number."));
+            body.append(n);
+          }
           if (["assigned", "collected"].includes(it.status)) body.append(window.FRSContact.box(ui, {
             listingId: it.id, name: a.ngo_name, person: a.representative_name, phone: a.phone, trust: a.trust, unread: it.chat_unread }));
         }
@@ -183,6 +191,7 @@
           body.append(ui.el("div", { class: "meta" }, `${where} - ${h.quantity} ${it.unit}, ${fmt(h.created_at)}`));
           if (h.recipient) body.append(ui.el("div", { class: "meta" }, h.confirmed_by_code ? "✓ Confirmed by the receiver's code" : "Not confirmed by a code"));
           if (h.disputed) body.append(ui.el("div", { class: "msg err" }, "The receiver says this did not arrive"));
+          if (h.photos && h.photos.length) body.append(ui.proofPhotos(it.id, h.photos));
         }
         if (it.inspection && it.inspection.outcome !== "rejected") body.append(ui.el("a", { href: `/api/listings/${it.id}/record`, download: "donation-record.html" }, "Download donation record"));
         if (it.status === "active") {

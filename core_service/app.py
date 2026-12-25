@@ -65,7 +65,7 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     upload_dir = Path(upload_dir or DATA_DIR / "uploads")
     from .privacy import HousekeepingAgent
     runtime = AgentRuntime([LogisticsAgent(match_radius_km, policy_path), BackupAgent(), NgoAgents(match_radius_km),
-                            RiskAgent(match_radius_km), HousekeepingAgent()])
+                            RiskAgent(match_radius_km), HousekeepingAgent(upload_dir)])
 
     from .push import Pusher
     pusher = Pusher(SessionLocal)
@@ -389,6 +389,9 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     # ------------------------------------------------------------------ Phase 10: notifications & privacy
     from . import notifications, privacy
     app.include_router(notifications.build_router(get_db=get_db, caller_portal=caller_portal))
+    from . import handover_proof
+    app.include_router(handover_proof.build_router(get_db=get_db, caller_portal=caller_portal,
+                                                   folder=privacy.photo_folder(upload_dir)))
     app.include_router(privacy.build_router(get_db=get_db, require_admin=require_admin, upload_dir=upload_dir))
 
     app.include_router(build_agents_router(get_db=get_db, caller_portal=caller_portal, require_admin=require_admin,

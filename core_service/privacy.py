@@ -21,8 +21,9 @@ from shared.security import hash_password
 
 from . import files
 from .agents.runtime import Agent
+from .handover_proof import erase_photos, purge_photos
 from .models import (Account, AccountStatus, AgentLocation, AgentMessage, Assignment, AssignmentStatus,
-                     BackupVolunteer, Document, Event, FoodListing, ListingStatus, LocationPing, NgoProfile,
+                     BackupVolunteer, DeliveryPhoto, Document, Event, FoodListing, ListingStatus, LocationPing, NgoProfile,
                      HelpTicket, Notification, PickupMessage, PushSubscription, Recipient, RestaurantProfile, Review, StorageItem, TrustChange, TrustNote, utcnow)
 from .onboarding import profile_dict
 from .schemas import AccountOut
@@ -33,6 +34,7 @@ RETENTION_DAYS = {
     "read_notifications": 30,
     "unread_notifications": 90,
     "pickup_messages": 30,        # restaurant-NGO chat on a pickup
+    "delivery_photos": 90,        # the two photos taken at each delivery
     "agent_messages": 90,         # agent-to-agent audit trail
     "sign_in_events": 90,         # auth.login / auth.failed
 }
@@ -41,6 +43,8 @@ RULES = [
     "pickup is in progress. The host always sees them.",
     "The restaurant and the NGO on a pickup see each other's trust score and can chat while it is in progress. Only "
     "they can read the chat; it is deleted after 30 days. An account's own messages are part of its data export.",
+    "Each delivery has two photos. Only the restaurant and the NGO of that food, and the host, can see them; they are "
+    "deleted after 90 days.",
     "An exact restaurant address is shown to NGO agents only for food they are allowed to see (nearby, verified).",
     "Live location is shared only while the agent is available or on a pickup, and stops when they go off duty.",
     "Failed sign-ins record only the email domain, never the full address or the password.",
@@ -52,10 +56,16 @@ RULES = [
     "A receiving place opens its own page with a private link. The page shows its delivery code and the deliveries "
     "recorded there in the last 30 days; NGOs never see the link.",
 ]
+
+def photo_folder(upload_dir: Path | None) -> Path:
+    from shared.config import DATA_DIR
+    return Path(upload_dir or DATA_DIR / "uploads") / "delivery"
+
+
 ACTIVE_JOBS = (AssignmentStatus.ACCEPTED, AssignmentStatus.EN_ROUTE, AssignmentStatus.COLLECTED)
 
 
-def purge(db: Session) -> dict:
+def purge(db: Session, upload_dir: Path | None = None) -> dict:
     """Delete records older than their retention period. Returns how many rows went from each table."""
     now = utcnow()
     days = lambda k: now - timedelta(days=RETENTION_DAYS[k])  # noqa: E731
@@ -71,7 +81,9 @@ def purge(db: Session) -> dict:
         "sign_in_events": db.execute(delete(Event).where(Event.type.in_(("auth.login", "auth.failed")),
                                                          Event.created_at < days("sign_in_events"))),
     }
-    return {k: v.rowcount or 0 for k, v in out.items()}
+    counts = {k: v.rowcount or 0 for k, v in out.items()}
+    counts["delivery_photos"] = purge_photos(db, photo_folder(upload_dir), days("delivery_photos"))
+    return counts
 
 
 class HousekeepingAgent(Agent):
@@ -82,14 +94,15 @@ class HousekeepingAgent(Agent):
                    "and reminds NGOs whose ID expires within a week.")
     EVERY = timedelta(hours=1)
 
-    def __init__(self) -> None:
+    def __init__(self, upload_dir: Path | None = None) -> None:
         super().__init__()
+        self.upload_dir = upload_dir
         self.last_purge = None
         self.last_result: dict | None = None
 
     def tick(self, db: Session) -> None:
         if self.last_purge is None or utcnow() - self.last_purge >= self.EVERY:
-            self.last_result = purge(db)
+            self.last_result = purge(db, self.upload_dir)
             from .id_check import send_reminders
             self.last_result["id_reminders"] = send_reminders(db)
             self.last_purge = utcnow()
@@ -126,9 +139,12 @@ def export_account(db: Session, account: Account) -> dict:
                                    .order_by(Event.id).limit(2000))),
     }
     if account.role == "restaurant":
+        data["pickup_number"] = profile.pickup_number if profile else None
         data["food_listings"] = _rows(db.scalars(select(FoodListing).where(FoodListing.restaurant_id == aid)))
     if account.role == "ngo":
         data["pickups"] = _rows(db.scalars(select(Assignment).where(Assignment.agent_id == aid)))
+        data["delivery_photos"] = [{k: v for k, v in p.items() if k != "storage_key"} for p in
+                                   _rows(db.scalars(select(DeliveryPhoto).where(DeliveryPhoto.agent_id == aid)))]
         data["recipients"] = _rows(db.scalars(select(Recipient).where(Recipient.ngo_id == aid)))
         data["storage"] = _rows(db.scalars(select(StorageItem).where(StorageItem.ngo_id == aid)))
         loc = db.get(AgentLocation, aid)
@@ -155,6 +171,7 @@ def erase_account(db: Session, account: Account, *, upload_dir: Path, host_id: s
                                                     "food before erasing it")
     for doc in db.scalars(select(Document).where(Document.account_id == aid)):
         files.remove(db, upload_dir, doc.storage_key)
+    erase_photos(db, photo_folder(upload_dir), aid)
     for model, col in ((Document, Document.account_id), (AgentLocation, AgentLocation.agent_id),
                        (LocationPing, LocationPing.agent_id), (Notification, Notification.account_id),
                        (BackupVolunteer, BackupVolunteer.agent_id), (TrustNote, TrustNote.account_id),
@@ -164,6 +181,7 @@ def erase_account(db: Session, account: Account, *, upload_dir: Path, host_id: s
     rp = db.get(RestaurantProfile, aid)
     if rp:
         rp.applicant_name, rp.licence_number, rp.additional_info = "Erased", "erased", None
+        rp.pickup_number = None
     np_ = db.get(NgoProfile, aid)
     if np_:
         np_.representative_name, np_.ngo_registration_id, np_.additional_info, np_.available = \
@@ -200,7 +218,7 @@ def build_router(*, get_db, require_admin, upload_dir: Path) -> APIRouter:
 
     @r.post("/purge")
     def run_purge(_: str = Depends(require_admin), db: Session = Depends(get_db)):
-        result = purge(db)
+        result = purge(db, upload_dir)
         db.commit()
         return {"deleted": result}
 
