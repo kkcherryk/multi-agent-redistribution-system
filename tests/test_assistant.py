@@ -43,7 +43,7 @@ def test_who_gave_back_pickups(core_app, world):  # noqa: F811
     ("How is the trust score calculated?", "Trust score"),
     ("Can two NGOs accept the same food?", "Two NGOs accepting the same food"),
     ("What is the rule for giving back a pickup?", "Giving a pickup back"),
-    ("How long is data kept?", "Privacy and how long data is kept"),
+    ("How long is data kept?", "Phone numbers, privacy and how long data is kept"),
 ])
 def test_rules_are_found(world, question, title):  # noqa: F811
     a = ask(world, question)
@@ -131,3 +131,49 @@ def test_unrelated_talk_still_refused(world, question):  # noqa: F811
 ])
 def test_new_answers(world, question, expect):  # noqa: F811
     assert expect in ask(world, question)["answer"]
+
+
+# ---------------------------------------------------------------- random questions about the project
+
+@pytest.mark.parametrize("question,title", [
+    ("what is this project about", "What this project is"),
+    ("how does the project work step by step", "What this project is"),
+    ("what is the 6 digit number", "Restaurant's 6-digit pickup number (code)"),
+    ("what happens if the ngo enters wrong number 5 times", "Restaurant's 6-digit pickup number (code)"),
+    ("where can i see the restaurant code", "Restaurant's 6-digit pickup number (code)"),
+    ("who can see the delivery photos", "Delivery photos"),
+    ("can the ngo submit without photos", "Delivery photos"),
+    ("can restaurant and ngo chat with each other", "Chat and calls between restaurant and NGO"),
+    ("how can the restaurant call the ngo", "Chat and calls between restaurant and NGO"),
+    ("how many agents are there in this project", "The software agents"),
+    ("which languages are supported", "Languages"),
+    ("where is the data stored", "Where the data is stored"),
+    ("is the ai free", "What the AI does"),
+    ("what is the receiver code", "Receiver's code and page"),
+    ("how do i add a recipient", "Adding a recipient"),
+    ("ngo late aythe enti", "When an NGO is late or cannot come"),
+    ("what happens if no ngo accepts the food", "When food is escalated"),
+    ("is my phone number safe", "Phone numbers, privacy and how long data is kept"),
+    ("can two ngos accept same food", "Two NGOs accepting the same food"),
+])
+def test_project_questions(world, question, title):  # noqa: F811
+    a = ask(world, question)
+    assert a["source"] == f"Project rule: {title}", a
+
+
+def test_trust_ranking_and_attention(world):  # noqa: F811
+    assert "Nothing needs you" in ask(world, "what needs my attention right now")["answer"]
+    finish(world["ngo"], world["rest"], how="release")
+    a = ask(world, "What needs my attention right now?")
+    assert a["items"][0]["title"] == "1 food post waiting for an NGO"
+    a = ask(world, "Which NGOs have the lowest trust?")
+    assert a["source"] == "Trust scores" and "NGO near@example.org" in a["items"][0]["title"]
+    assert ask(world, "which restaurant has the highest trust")["answer"].startswith("Highest restaurant trust score")
+    assert ask(world, "bro wats hapening today")["source"] == "Pickup records"
+
+
+def test_languages_text_matches_the_files():
+    from pathlib import Path
+    from core_service import assistant
+    n = len(list((Path(__file__).parent.parent / "portals/common_static/lang").glob("*.json")))
+    assert f"English and {n} Indian languages" in next(r["text"] for r in assistant.rules() if r["title"] == "Languages")

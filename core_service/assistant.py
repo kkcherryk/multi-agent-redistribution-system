@@ -17,9 +17,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import fulfilment, id_check, listings, onboarding
+from . import fulfilment, handover_proof, id_check, listings, onboarding, trust
 from .agents import backup, logistics, routing
-from .models import (Account, AccountStatus, Assignment, BackupRequest, Event, FoodListing, Handover,
+from .models import (Account, AccountStatus, Assignment, BackupRequest, Event, FoodListing, Handover, HelpTicket,
                      ListingEscalation, ListingStatus, NgoProfile, utcnow)
 from .privacy import RETENTION_DAYS
 
@@ -45,7 +45,7 @@ def rules() -> list[dict]:
          "text": f"Only a verified restaurant can post food, with a photo and a confirmation that the food is safe. The "
                  f"best-before time must be at least {listings.MIN_REMAINING_MINUTES} minutes and at most "
                  f"{listings.MAX_LISTING_HOURS} hours away."},
-        {"title": "When food is escalated", "keys": "escalate escalated escalation risk at-risk backup widen when nobody accepts",
+        {"title": "When food is escalated", "keys": "escalate escalated escalation risk at-risk backup widen when nobody no none accept accepts accepted happens if ngo",
          "text": f"Food is at risk when nobody accepted it within {backup.NO_ACCEPT_MINUTES} minutes, when no NGO could be "
                  f"alerted within {backup.NO_AGENT_MINUTES} minutes, or when {backup.EXPIRY_RISK_MINUTES} minutes or less are "
                  f"left. The Backup agent then widens the alert from {km:.0f} km to {wide:.0f} km. After "
@@ -81,7 +81,7 @@ def rules() -> list[dict]:
         {"title": "Verification", "keys": "verify verified verification approve application hold decline documents review",
          "text": "Restaurants and NGOs upload documents and submit an application. The host verifies it, puts it on hold with "
                  "a note, or declines it. Only verified accounts can post or accept food."},
-        {"title": "How an NGO is verified", "keys": "ngo verification verify verified register registration government certificate mandatory required compulsory documents document alternative accepted proof fail failed failure rejected decline declined hold",
+        {"title": "How an NGO is verified", "keys": "ngo verification verify verified register registration government certificate mandatory required compulsory documents document alternative accepted proof fail fails failed failure happens rejected decline declined hold verification fail",
          "text": "An NGO must upload: " + "; ".join(f"{r.label} ({'image or PDF' if 'application/pdf' in r.allowed else 'photo'}, "
                                                  f"{r.min_count}{'' if r.max_count == r.min_count else f' to {r.max_count}'})"
                                                  for r in onboarding.DOC_RULES["ngo"].values())
@@ -124,10 +124,67 @@ def rules() -> list[dict]:
                  "so on, marked on a map) or, if it has none, to its own storage. Recipients saved more than "
                  f"{fulfilment.MAX_RECIPIENT_KM:g} km from the NGO are treated as a wrong place and never used for routes. "
                  "Handing food over needs two photos; the restaurant, the NGO and the host can see them for 90 days."},
-        {"title": "Privacy and how long data is kept", "keys": "privacy data kept keep long delete deleted retention erase export location phone",
+        {"title": "Phone numbers, privacy and how long data is kept", "keys": "privacy data kept keep long delete deleted retention erase export location phone number safe private personal details share shared",
          "text": f"Movement trails are deleted after {RETENTION_DAYS['location_pings']} days and agent messages after "
-                 f"{RETENTION_DAYS['agent_messages']} days. Phone numbers are shared only between the restaurant and the NGO, "
+                 f"{RETENTION_DAYS['agent_messages']} days. Restaurant-NGO chats are deleted after {RETENTION_DAYS['pickup_messages']} "
+                 f"days and delivery photos after {RETENTION_DAYS['delivery_photos']} days. Phone numbers are shared only between the restaurant and the NGO, "
                  "while a pickup is in progress. The host can export or erase an account."},
+        {"title": "What this project is", "keys": "project platform website app system about purpose aim goal idea use uses user users portal portals work works step steps process flow end explain overview restaurant ngo host receiver",
+         "text": "This is a multi-agent food redistribution system. Restaurants give away good surplus food instead of "
+                 "wasting it, NGOs collect it, and it reaches orphanages, shelters and old-age homes. Step by step: "
+                 "(1) a verified restaurant posts food with a photo; (2) nearby NGOs are alerted and one accepts; "
+                 "(3) the NGO enters the restaurant's 6-digit number at the counter and checks the food; (4) it takes the "
+                 "food to the recipient using the map; (5) it submits 2 photos of the delivery. There are three portals: "
+                 "restaurant, NGO and host. The host verifies accounts and helps when something goes wrong."},
+        {"title": "Restaurant's 6-digit pickup number (code)", "keys": "6 six digit number code pin otp pickup permanent change enter entered enters wrong prove proof reached arrive arrived restaurant counter lock locked tries times restaurant code where see",
+         "text": "Every restaurant has its own permanent 6-digit number, different from every other restaurant's. The restaurant sees "
+                 "it on a food post once an NGO has accepted, and tells it to the person who comes. The NGO must enter it "
+                 "before it can check or collect the food, which shows that it reached the restaurant. A wrong number is "
+                 f"refused, and {handover_proof.MAX_WRONG} wrong tries lock that pickup for "
+                 f"{handover_proof.LOCK.seconds // 60} minutes. NGOs do not have a number, and neither the NGO's nor the "
+                 "host's pages show the restaurant's number."},
+        {"title": "Delivery photos", "keys": "2 two photo photos picture pictures image delivery deliver delivered proof see view who why need upload submit camera",
+         "text": f"An NGO must add {handover_proof.PHOTOS} different photos when it hands food over; without them the delivery cannot be "
+                 "submitted. They are proof that the food reached the place. Only the restaurant and the NGO of that food, "
+                 f"and the host, can see them, and they are deleted after {RETENTION_DAYS['delivery_photos']} days. The "
+                 "photos are not checked by AI, and NGOs are asked to keep children's faces out of them."},
+        {"title": "Chat and calls between restaurant and NGO", "keys": "chat message messages talk contact call calling phone mobile number restaurant ngo each other communicate",
+         "text": "After an NGO accepts a pickup, the restaurant and that NGO see each other's name and trust score and can "
+                 "chat both ways in the app. A Call button appears when the other side has saved a phone number. Chat and "
+                 "phone numbers are for that pickup only: when it ends or is given back, no new messages can be sent, and "
+                 "another NGO cannot read the old chat."},
+        {"title": "The software agents", "keys": "agent agents multi multiagent software how many do does work role logistics backup housekeeping warning risk network ai",
+         "text": "Five software agents run in the background: (1) Logistics ranks the best NGOs for new food and plans "
+                 "routes; (2) NGO agents answer with a bid or a refusal for each NGO; (3) Backup widens the alert and asks "
+                 "backup NGOs when nobody accepts; (4) Early-warning predicts food that may not be collected in time; "
+                 "(5) Housekeeping deletes old data. A separate AI Coordinator suggests actions, and the host must approve "
+                 "each one."},
+        {"title": "Languages", "keys": "language languages translate translation telugu hindi kannada tamil english indian supported support change",
+         "text": "The restaurant and NGO portals can be shown in English and 22 Indian languages, chosen from the language "
+                 "list at the top. Some are marked as drafts because no native speaker has checked them yet, and some newer "
+                 "texts are still in English only."},
+        {"title": "Where the data is stored", "keys": "data store stored storage database saved save server postgresql backend where cloud",
+         "text": "On the live site, accounts, food posts, pickups, uploaded documents and photos are kept in one online PostgreSQL "
+                 "database. The website itself and the server that answers it are hosted separately. When the project runs "
+                 "on a developer's computer it uses a local SQLite file instead."},
+        {"title": "What the AI does", "keys": "ai artificial intelligence groq model free cost paid price used uses use llm",
+         "text": "AI is used to check that a food photo shows food, to read the expiry date on an NGO's ID, to suggest "
+                 "actions in the AI Coordinator, and to answer in this chat. It runs on Groq's free plan. When the AI is "
+                 "not available, the rest of the platform keeps working and this chat gives basic answers. The AI never "
+                 "approves accounts or assigns food by itself."},
+        {"title": "Receiver's code and page", "keys": "receiver receivers code link qr orphanage shelter confirm confirmed optional dispute report page",
+         "text": "This is an optional extra check. The host can give a receiving place its own private link in the "
+                 "Receivers tab. Its page shows a 6-digit code that changes every minute, and the NGO must enter that code "
+                 "at the delivery. The page also lists what NGOs say they delivered there, with a button to report food "
+                 "that never came. A place without a link needs no code; the delivery is then marked as not confirmed by a code."},
+        {"title": "Adding a recipient", "keys": "add adding new create recipient recipients orphanage shelter home place address map",
+         "text": "The NGO adds its own recipients in the NGO portal: name, type of place, address and the spot on the map. "
+                 "At delivery it picks one from the list. An NGO with no recipient yet can store the food at the NGO, or "
+                 "add a recipient first."},
+        {"title": "When an NGO is late or cannot come", "keys": "late delay delayed traffic breakdown come coming arrive arrived cannot cant help button problem ngo restaurant",
+         "text": "The NGO presses Help and chooses running late: the restaurant is told the new time and the NGO keeps the "
+                 "pickup. If it can't come, the pickup is given back and offered to other NGOs, and the Backup agent widens "
+                 "the search. A restaurant can also press Help when nobody has arrived; the host can then find another NGO."},
     ]
 
 
@@ -137,7 +194,7 @@ STOP = set("a an the is are was were be been do does did of to in on at for and 
 
 
 SYNONYMS = {"hotel": "restaurant", "hotels": "restaurant", "dhaba": "restaurant", "u": "you", "ur": "your",
-            "organisation": "ngo", "organization": "ngo", "charity": "ngo"}
+            "ngos": "ngo", "pic": "photo", "pics": "photo", "picks": "photo", "bot": "ai", "organisation": "ngo", "organization": "ngo", "charity": "ngo"}
 
 
 def words(text: str) -> list[str]:
@@ -327,6 +384,25 @@ def ask_report(db: Session, q: str, _widened: bool = False) -> dict:
     return _reply("records", answer, "Pickup records", items)
 
 
+def ask_attention(db: Session, q: str) -> dict:
+    """What is waiting for the host now."""
+    def count(model, *where) -> int:
+        return db.scalar(select(func.count()).select_from(model).where(*where)) or 0
+    found = [(n, one if n == 1 else many, where) for n, one, many, where in (
+        (count(ListingEscalation, ListingEscalation.stage == "needs_host"), "food post nobody could be found for",
+         "food posts nobody could be found for", "See Food listings."),
+        (count(HelpTicket, HelpTicket.status == "open"), "open help request", "open help requests", "See Help requests."),
+        (count(Account, Account.role.in_(("restaurant", "ngo")), Account.status == AccountStatus.UNDER_REVIEW),
+         "application to review", "applications to review", "See Review queue."),
+        (count(FoodListing, FoodListing.status == ListingStatus.ACTIVE, FoodListing.expires_at > utcnow()),
+         "food post waiting for an NGO", "food posts waiting for an NGO", "See Food listings.")) if n]
+    if not found:
+        return _reply("records", "Nothing needs you right now: no open help requests, no applications to review and no food "
+                                 "waiting.", "Live records")
+    return _reply("records", "These need your attention now:", "Live records",
+                  [{"title": f"{n} {what}", "text": where, "at": None} for n, what, where in found])
+
+
 def ask_counts(db: Session, q: str) -> dict:
     """How many accounts and food posts there are, by status."""
     def by_status(role: str) -> Counter:
@@ -376,6 +452,24 @@ def ask_restaurants(db: Session, q: str) -> dict:
                   "Food listings", items)
 
 
+def ask_trust(db: Session, q: str) -> dict:
+    """Restaurants or NGOs ordered by trust score, best or lowest first."""
+    role, word = ("restaurant", "restaurant") if re.search(r"restaurant|hotel", q) else ("ngo", "NGO")
+    low = bool(re.search(r"\blow|worst|least|bad|poor", q))
+    scored = [(trust.trust_for(db, a), a.display_name) for a in db.scalars(
+        select(Account).where(Account.role == role, Account.status == AccountStatus.VERIFIED))]
+    if not scored:
+        return _reply("records", f"There is no verified {word} yet.", "Trust scores")
+    scored.sort(key=lambda x: (x[0]["score"] if low else -x[0]["score"], x[1]))
+    items = [{"title": f"#{i} {name}", "at": None, "text": f"{t['score']:.0f} out of 100 ({t['confidence']} confidence)."}
+             for i, (t, name) in enumerate(scored[:MAX_ITEMS], 1)]
+    top = scored[0][0]["score"]
+    names = [name for t, name in scored if round(t["score"]) == round(top)]
+    shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+    return _reply("records", f"{'Lowest' if low else 'Highest'} {word} trust score: {shown} with {top:.0f} out of 100.",
+                  "Trust scores", items)
+
+
 def ask_delivery_time(db: Session, q: str) -> dict:
     """How long pickups really take, from accepting the food to handing it over."""
     span, label = _window(q if re.search(r"today|day|week|month", q) else "month")
@@ -422,8 +516,17 @@ def answer(db: Session, question: str) -> dict:
         return _reply("help", "You're welcome! Ask me anything else about the platform.", None)
     if re.search(r"\bwhat (can|do|all) (you|u)\b|\bwhat (questions|things) can\b|\bhelp me\b|^help\b|what do you know", q):
         return _reply("help", HELP_TEXT, None)
-    wants_rule = bool(re.search(r"\brules?\b|\bpolicy\b|^how\b(?! many| long| much)|^when\b|what happens|^can\b", q))
+    if re.search(r"trust", q) and re.search(r"\b(high|low|best|worst|top|least|most|poor|bad)", q) and not re.search(
+            r"^(how|why|when)\b|\brules?\b|what happens", q):
+        return ask_trust(db, q)
+    wants_rule = bool(re.search(r"\brules?\b|\bpolicy\b|^how\b(?! many| long| much)|^when\b|what happens|^can\b", q)
+                      or re.search(r"photo|picture|\bpics?\b|\bdata\b|\bcodes?\b|\bdigit", q)
+                      or (re.search(r"\bagents?\b", q) and not re.search(r"available|on duty|gave|given", q)))
     if not wants_rule:
+        if re.search(r"attention|urgent|to do\b|pending", q):
+            return ask_attention(db, q)
+        if re.search(r"what'?s? (is )?(up|new)\b|\bwh?ats? .*hap+en|going on|happening", q):
+            return ask_report(db, q)
         if GIVE_BACK.search(q):
             return ask_givebacks(db, q)
         if re.search(r"escalat|at[- ]risk", q):
