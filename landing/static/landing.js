@@ -1,4 +1,4 @@
-// Landing page interactions: sticky nav, menu, hero slideshow, scroll reveals, timeline, counters.
+// Landing page interactions: sticky nav, menu, hero slideshow, scroll reveals, parallax, timeline, counters.
 (function () {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -43,7 +43,7 @@
   const io = new IntersectionObserver((entries) => {
     for (const en of entries) if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
   }, { threshold: 0.15, rootMargin: "0px 0px -40px 0px" });
-  $$(".reveal,.role").forEach((n) => io.observe(n));
+  $$(".reveal,.reveal-row,.role").forEach((n) => io.observe(n));
   $$(".role").forEach((n) => n.classList.add("reveal-flow"));
   $$(".flow li").forEach((li, i) => (li.style.transitionDelay = 0.25 + (i % 6) * 0.08 + "s"));
 
@@ -55,12 +55,19 @@
   }, { rootMargin: "-45% 0px -50% 0px" });
   ["home", "about", "how", "impact", "contact"].forEach((id) => { const s = document.getElementById(id); if (s) secIo.observe(s); });
 
-  // timeline progress (one rAF loop on scroll)
+  // parallax images + timeline progress (one rAF loop on scroll)
+  const par = $$(".parallax img");
   const steps = $$("#timeline li"), fill = $("#timeline-fill"), tl = $("#timeline");
   let ticking = false;
   function frame() {
     ticking = false;
     const vh = innerHeight;
+    if (!reduce) for (const img of par) {
+      const r = img.parentElement.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > vh) continue;
+      const p = (r.top + r.height / 2 - vh / 2) / vh; // -1..1 around centre
+      img.style.transform = `translateY(${(-6 + p * -8).toFixed(2)}%)`;
+    }
     if (tl) {
       const r = tl.getBoundingClientRect();
       const prog = Math.min(1, Math.max(0, (vh * 0.85 - r.top) / (vh * 0.6)));
