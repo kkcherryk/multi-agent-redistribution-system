@@ -178,6 +178,9 @@ body{background:linear-gradient(180deg,#e8f3fd 0,#f4f9fe 320px) no-repeat,#f4f9f
 header{background:rgba(255,255,255,.96);box-shadow:0 6px 24px -14px rgba(18,60,94,.4)}
 header h1{gap:10px}
 header h1::before{width:62px;height:40px}@media(max-width:480px){header h1::before{width:40px;height:26px}}
+/* the whole logo (picture and name) opens the main page */
+header h1,.side-brand{position:relative}.brand-link{color:inherit;text-decoration:none}.brand-link::after{content:"";position:absolute;inset:-4px;border-radius:10px}
+.brand-link:focus-visible{outline:0}.brand-link:focus-visible::after{outline:3px solid var(--brand);outline-offset:2px}
 .brand-text{display:flex;flex-direction:column;line-height:1.1}
 .brand-text b{font:800 1.06rem var(--head);color:var(--brand)}
 .brand-text small{font:600 .68rem var(--body);color:var(--brand-green);letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
@@ -677,3 +680,20 @@ button.small{width:auto;margin:0;padding:8px 14px;font-size:.86rem}
 .proof-photos{display:flex;gap:8px;margin:6px 0}
 .proof-photos a{display:block;line-height:0}
 .proof-photos img,.listing .proof-photos img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+
+/* sign-in pages: white page with a slow moving background (authbg.js) */
+body:has(#auth:not(.hidden)){background:#fff}
+#auth-bg{position:fixed;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none}
+#auth-bg .or{--c:#f58a2e;--f:#fff6ec}#auth-bg .gr{--c:#3fa65a;--f:#eef8f0}#auth-bg .bl{--c:#2a73ac;--f:#eef5fb}
+.ab-wave path{fill:none;stroke:#8fb0cf;stroke-width:1}
+.ab-route{fill:none;stroke:var(--c);stroke-width:2.6;stroke-linecap:round;stroke-dasharray:7 9;animation:ab-run 1.6s linear infinite}
+.ab-fillc{fill:var(--c)}.ab-ring{fill:none;stroke:var(--c);stroke-width:2}
+.ab-icon{fill:var(--f);stroke:var(--c);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ab-pulse{fill:var(--c);transform-box:fill-box;transform-origin:center;animation:ab-pulse 2.8s ease-out infinite}
+.ab-float{animation:ab-float 6s ease-in-out infinite}
+.ab-spark{transform-box:fill-box;transform-origin:center;animation:ab-spark 3.4s ease-in-out infinite}
+@keyframes ab-run{to{stroke-dashoffset:-32}}
+@keyframes ab-pulse{from{transform:scale(1);opacity:.45}to{transform:scale(3.4);opacity:0}}
+@keyframes ab-float{50%{transform:translate(4px,-14px)}}
+@keyframes ab-spark{0%,100%{transform:scale(.55);opacity:.35}50%{transform:scale(1.1) rotate(45deg);opacity:1}}
+@media (prefers-reduced-motion:reduce){#auth-bg *{animation:none!important}}

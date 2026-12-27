@@ -197,7 +197,7 @@
 
   async function init() {
     document.title = cfg.title;
-    api("/portal").then((info) => { if ($("home")) $("home").href = info.landing_url; }).catch(() => {});
+    api("/portal").then((info) => { document.querySelectorAll("#home,.brand-link").forEach((a) => { a.href = info.landing_url; }); }).catch(() => {});
     // sign-in, registration, Google, SMS codes and password resets live in signin.js
 
     $("logout").addEventListener("click", async () => {

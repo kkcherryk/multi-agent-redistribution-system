@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>:root{--accent:#1d5f96;--btn:#1d5f96;--btn-ink:#fff;--auth-img:url("https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?w=1100&q=70&auto=format&fit=crop");--auth-quote:"Every pickup, every agent, every meal - in one place.";--auth-title:"Host sign-in"}</style>
 </head><body data-portal="admin">
-<header><h1><span class="brand-text"><b>Food Redistribution</b><small>Host portal</small></span></h1><div><button id="logout" class="hidden" type="button">Sign out</button>
+<header><h1><a class="brand-link" href="/"><span class="brand-text"><b>Food Redistribution</b><small>Host portal</small></span></a></h1><div><button id="logout" class="hidden" type="button">Sign out</button>
 <a id="home" href="#">All portals</a></div></header>
 <main>
   <section id="auth" class="panel hidden">
@@ -211,4 +211,5 @@ window.PORTAL = { title: 'Host Admin Portal' };
 <script src="/static/common/portal.js"></script>
 <script src="/static/common/signin.js"></script>
 <script src="/static/common/shell.js"></script>
+<script src="/static/common/authbg.js"></script>
 </body></html>

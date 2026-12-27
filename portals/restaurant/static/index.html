@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/common/portal.css">
 <style>:root{--accent:#b85f00;--btn:#fcd535;--btn-ink:#2a2410;--auth-img:url("/static/common/photos/chef.webp");--auth-quote:"Turn your surplus into someone's meal.";--auth-title:"Restaurant sign-in"}</style>
 </head><body data-portal="restaurant">
-<header><h1><span class="brand-text"><b>Food Redistribution</b><small>Restaurant portal</small></span></h1><div><button id="logout" class="hidden" type="button">Sign out</button>
+<header><h1><a class="brand-link" href="/"><span class="brand-text"><b>Food Redistribution</b><small>Restaurant portal</small></span></a></h1><div><button id="logout" class="hidden" type="button">Sign out</button>
 </div></header>
 <main>
   <section id="auth" class="panel hidden">
@@ -104,4 +104,5 @@ window.PORTAL = { title: 'Restaurant Portal' };
 <script src="/static/common/portal.js"></script>
 <script src="/static/common/signin.js"></script>
 <script src="/static/common/shell.js"></script>
+<script src="/static/common/authbg.js"></script>
 </body></html>
