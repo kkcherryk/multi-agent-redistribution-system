@@ -161,6 +161,29 @@ class Document(Base):
     expiry_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
 
+class DocumentEdit(Base):
+    """A new file that should replace a document once the host accepts it (see document_edits.py)."""
+
+    __tablename__ = "document_edits"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[str] = mapped_column(String(32), index=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    filename: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(60))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    storage_key: Mapped[str] = mapped_column(String(80))
+    expires_on: Mapped[date | None] = mapped_column(Date(), nullable=True)
+    expiry_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending / accepted / declined
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewer_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
 class Review(Base):
     """Host decisions on an application (history kept for audit and appeals)."""
 

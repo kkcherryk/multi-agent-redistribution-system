@@ -94,8 +94,14 @@ def add_handover_proof(connection: Connection) -> None:
                            {"n": number, "a": account_id})
 
 
+def add_document_edits(connection: Connection) -> None:
+    from .models import DocumentEdit
+
+    DocumentEdit.__table__.create(connection, checkfirst=True)
+
+
 UPGRADES = (baseline, add_dispatch_policy, add_document_expiry, add_trust_history,
-            add_delivery_proof_needs_push, add_pickup_chat, add_handover_proof)
+            add_delivery_proof_needs_push, add_pickup_chat, add_handover_proof, add_document_edits)
 
 
 def migrate(engine: Engine) -> None:

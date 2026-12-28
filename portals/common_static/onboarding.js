@@ -16,7 +16,7 @@
   };
   const STATUS_TEXT = {
     applicant: "Complete the steps below and submit your application for host review.",
-    under_review: "Your application is with the host for review. You can't edit it while it is being reviewed.",
+    under_review: "Your application is with the host for review. To change a document, press Edit next to it; the host has to accept the new file.",
     on_hold: "The host needs more information. Update your details or documents below and submit again.",
     verified: "Your account is verified.",
     declined: "Your application was declined. Contact the project team if you think this is a mistake.",
@@ -288,6 +288,7 @@
           row.append(del);
         }
         box.append(row);
+        if (!editable && ob.can_ask_edit) editDocument(d, req, row, info, box);
       }
       const renew = kind === "representative_id" && idc && idc.can_upload && !editable;
       if (renew || (editable && (docs.length < req.max || req.max === 1))) {
@@ -334,6 +335,52 @@
       });
       sb.append(submit, msg);
     }
+  }
+
+  // ---- Edit: after the application is sent, a new file replaces the old one only when the host accepts it
+  function editDocument(d, req, row, info, box) {
+    const m = ui.el("div", { class: "msg", role: "status" });
+    const waiting = d.edit && d.edit.status === "pending";
+    if (waiting) {
+      const line = ui.el("div", { class: "callout" }, "Waiting for the host to accept your new file: ");
+      line.append(ui.el("a", { href: "/api/documents/" + d.edit.id, target: "_blank", rel: "noopener" }, d.edit.filename),
+                  document.createTextNode(". The current file stays in use until then."));
+      box.append(line);
+    } else if (d.edit && d.edit.status === "declined") {
+      const line = ui.el("div", { class: "callout err" });
+      line.append(ui.el("strong", {}, "Your change was not accepted: "), document.createTextNode(d.edit.note || ""));
+      box.append(line);
+    }
+    const input = ui.el("input", { type: "file", accept: req.allowed.join(","), class: "hidden", "aria-label": "New file for " + req.label });
+    const edit = ui.el("button", { type: "button", class: "small" }, waiting ? "Change again" : "Edit");
+    edit.setAttribute("aria-label", (waiting ? "Change again: " : "Edit ") + d.filename);
+    edit.addEventListener("click", () => input.click());
+    input.addEventListener("change", async () => {
+      const f = input.files[0];
+      input.value = "";
+      if (!f) return;
+      const bad = checkFile(f, req.allowed);
+      if (bad) return fail(m, new Error(bad));
+      edit.disabled = true;
+      m.className = "msg"; m.textContent = "Sending " + f.name + " to the host...";
+      try {
+        const fd = new FormData();
+        fd.append("file", f);
+        await ui.api(`/documents/${d.id}/edit`, { method: "POST", body: fd });
+        await refresh();
+      } catch (e) { edit.disabled = false; fail(m, e); }
+    });
+    row.append(edit, input);
+    if (waiting) {
+      const cancel = ui.el("button", { type: "button", class: "small danger" }, "Cancel change");
+      cancel.addEventListener("click", async () => {
+        cancel.disabled = true;
+        try { await ui.api(`/documents/${d.id}/edit`, { method: "DELETE" }); await refresh(); }
+        catch (e) { cancel.disabled = false; fail(m, e); }
+      });
+      row.append(cancel);
+    }
+    box.append(m);
   }
 
   // ---- drag-and-drop upload box (also opens the file picker on click, Enter or Space)

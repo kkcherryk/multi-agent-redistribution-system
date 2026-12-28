@@ -30,7 +30,7 @@ from .agents.risk import RiskAgent, build_router as build_risk_router
 from .agents.runtime import AgentRuntime
 from .db import make_engine
 from .migrations import migrate
-from .models import Account, AccountStatus, Document, Event, FoodListing, NgoProfile
+from .models import Account, AccountStatus, Document, DocumentEdit, Event, FoodListing, NgoProfile
 from .schemas import (PROFILE_SCHEMAS, AccountOut, AvailabilityIn, CredentialsIn, EventOut, FindIn,
                       PasswordSetIn, RegisterIn, ReviewIn, ExpiryIn)
 from shared.security import hash_password
@@ -269,7 +269,7 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
     @app.get("/internal/documents/{doc_id}/content")
     def document_content(doc_id: str, account_id: str | None = Query(default=None),
                          portal: str = Depends(caller_portal), db: Session = Depends(get_db)):
-        doc = db.get(Document, doc_id)
+        doc = db.get(Document, doc_id) or db.get(DocumentEdit, doc_id)  # a new file waiting for the host opens the same way
         # Only the host, or the owner (whose portal passes the signed-in account id), may read a document.
         if doc is None or (portal != "admin" and account_id != doc.account_id):
             raise HTTPException(status_code=404, detail="document not found")
@@ -303,6 +303,10 @@ def create_core_app(db_url: str, service_keys: dict[str, str], upload_dir: Path 
                 listings.notify_nearby(db, active, match_radius_km)
         db.commit()
         return account_out(account, profile)
+
+    from .document_edits import build_router as build_edits_router
+    app.include_router(build_edits_router(get_db=get_db, caller_portal=caller_portal, require_admin=require_admin,
+                                          own_account=own_account, upload_dir=upload_dir))
 
     # ------------------------------------------------------------------ Phase 2: host review & directory
 

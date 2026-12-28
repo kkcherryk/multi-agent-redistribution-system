@@ -79,6 +79,19 @@ class CoreClient:
     def delete_document(self, account_id: str, doc_id: str) -> None:
         self._request("DELETE", f"/internal/accounts/{account_id}/documents/{doc_id}")
 
+    def ask_document_edit(self, account_id: str, doc_id: str, filename: str, data: bytes, content_type: str) -> dict:
+        return self._request("POST", f"/internal/accounts/{account_id}/documents/{doc_id}/edit",
+                             files={"file": (filename, data, content_type or "application/octet-stream")})
+
+    def cancel_document_edit(self, account_id: str, doc_id: str) -> None:
+        self._request("DELETE", f"/internal/accounts/{account_id}/documents/{doc_id}/edit")
+
+    def document_edits(self) -> list[dict]:
+        return self._request("GET", "/internal/document-edits")
+
+    def decide_document_edit(self, edit_id: str, body: dict) -> dict:
+        return self._request("POST", f"/internal/document-edits/{edit_id}/decision", json=body)
+
     def document_content(self, doc_id: str, account_id: str | None = None) -> tuple[bytes, str]:
         params = {"account_id": account_id} if account_id else None
         resp = self._send("GET", f"/internal/documents/{doc_id}/content", params=params)

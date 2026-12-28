@@ -23,7 +23,7 @@ from . import files
 from .agents.runtime import Agent
 from .handover_proof import erase_photos, purge_photos
 from .models import (Account, AccountStatus, AgentLocation, AgentMessage, Assignment, AssignmentStatus,
-                     BackupVolunteer, DeliveryPhoto, Document, Event, FoodListing, ListingStatus, LocationPing, NgoProfile,
+                     BackupVolunteer, DeliveryPhoto, Document, DocumentEdit, Event, FoodListing, ListingStatus, LocationPing, NgoProfile,
                      HelpTicket, Notification, PickupMessage, PushSubscription, Recipient, RestaurantProfile, Review, StorageItem, TrustChange, TrustNote, utcnow)
 from .onboarding import profile_dict
 from .schemas import AccountOut
@@ -128,6 +128,8 @@ def export_account(db: Session, account: Account) -> dict:
         "profile": profile_dict(profile) if profile else None,
         "documents": [{k: v for k, v in d.items() if k != "storage_key"}
                       for d in _rows(db.scalars(select(Document).where(Document.account_id == aid)))],
+        "document_changes": [{k: v for k, v in d.items() if k != "storage_key"}
+                             for d in _rows(db.scalars(select(DocumentEdit).where(DocumentEdit.account_id == aid)))],
         "reviews": _rows(db.scalars(select(Review).where(Review.account_id == aid))),
         "trust_changes": _rows(db.scalars(select(TrustChange).where(TrustChange.account_id == aid))),
         "trust_notes": _rows(db.scalars(select(TrustNote).where(TrustNote.account_id == aid))),
@@ -171,8 +173,10 @@ def erase_account(db: Session, account: Account, *, upload_dir: Path, host_id: s
                                                     "food before erasing it")
     for doc in db.scalars(select(Document).where(Document.account_id == aid)):
         files.remove(db, upload_dir, doc.storage_key)
+    for edit in db.scalars(select(DocumentEdit).where(DocumentEdit.account_id == aid)):
+        files.remove(db, upload_dir, edit.storage_key)
     erase_photos(db, photo_folder(upload_dir), aid)
-    for model, col in ((Document, Document.account_id), (AgentLocation, AgentLocation.agent_id),
+    for model, col in ((Document, Document.account_id), (DocumentEdit, DocumentEdit.account_id), (AgentLocation, AgentLocation.agent_id),
                        (LocationPing, LocationPing.agent_id), (Notification, Notification.account_id),
                        (BackupVolunteer, BackupVolunteer.agent_id), (TrustNote, TrustNote.account_id),
                        (HelpTicket, HelpTicket.raised_by), (PickupMessage, PickupMessage.sender_id),

@@ -3,14 +3,14 @@ from unittest.mock import AsyncMock
 
 import httpx
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from core_service.agents.dispatch_features import HAND_SET_WEIGHTS, NAMES
 from core_service.app import create_core_app
 from core_service.db import make_engine
 from core_service.migrations import baseline, migrate, versions
-from core_service.models import AppSetting, DispatchPolicy
+from core_service.models import AppSetting, DispatchPolicy, DocumentEdit
 from deploy.gateway import Gateway
 from tests.conftest import SERVICE_KEYS, svc
 
@@ -20,13 +20,15 @@ def test_upgrade_existing_database_twice(test_database_url):
     try:
         with engine.begin() as connection:
             baseline(connection)
+            DocumentEdit.__table__.drop(connection)  # an older database does not have this table yet
             connection.execute(AppSetting.__table__.insert().values(key="existing", value="on"))
         migrate(engine)
         migrate(engine)
         with Session(engine) as db:
             assert db.get(AppSetting, "existing").value == "on"
             assert db.get(DispatchPolicy, 1) is None
-            assert list(db.scalars(select(versions.c.version).order_by(versions.c.version))) == [1, 2, 3, 4, 5, 6, 7]
+            assert db.scalar(select(func.count()).select_from(DocumentEdit)) == 0
+            assert list(db.scalars(select(versions.c.version).order_by(versions.c.version))) == [1, 2, 3, 4, 5, 6, 7, 8]
     finally:
         engine.dispose()
 

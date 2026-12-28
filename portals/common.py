@@ -250,6 +250,18 @@ def create_portal_app(*, portal: str, core: CoreClient, jwt_secret: str, static_
             core.delete_document(account["id"], doc_id)
             return Response(status_code=204)
 
+        @api.post("/documents/{doc_id}/edit", status_code=201)
+        async def ask_document_edit(doc_id: str, file: UploadFile = File(...), account: dict = Depends(current_account)):
+            data = await file.read(MAX_UPLOAD_BYTES + 1)
+            if len(data) > MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="the file is larger than 5 MB")
+            return core.ask_document_edit(account["id"], doc_id, file.filename or "upload", data, file.content_type)
+
+        @api.delete("/documents/{doc_id}/edit", status_code=204)
+        def cancel_document_edit(doc_id: str, account: dict = Depends(current_account)):
+            core.cancel_document_edit(account["id"], doc_id)
+            return Response(status_code=204)
+
         @api.get("/documents/{doc_id}")
         def document(doc_id: str, account: dict = Depends(current_account)):
             data, ctype = core.document_content(doc_id, account_id=account["id"])

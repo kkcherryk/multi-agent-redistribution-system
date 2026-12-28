@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from . import files, id_check
 from .accounts import record_event
-from .models import Account, AccountStatus, Document, NgoProfile, RestaurantProfile, Review, new_id, utcnow
+from .models import Account, AccountStatus, Document, DocumentEdit, NgoProfile, RestaurantProfile, Review, new_id, utcnow
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
@@ -119,13 +119,17 @@ def profile_dict(profile) -> dict | None:
 
 def onboarding_view(db: Session, account: Account) -> dict:
     profile = get_profile(db, account)
+    edits = {e.document_id: {"id": e.id, "filename": e.filename, "status": e.status, "note": e.note,
+                             "created_at": e.created_at}
+             for e in db.scalars(select(DocumentEdit).where(DocumentEdit.account_id == account.id))}
     return {
         "account_id": account.id,
         "role": account.role,
         "status": account.status,
         "editable": account.status in AccountStatus.EDITABLE,
         "profile": profile_dict(profile),
-        "documents": [document_dict(d) for d in documents_for(db, account.id)],
+        "documents": [{**document_dict(d), "edit": edits.get(d.id)} for d in documents_for(db, account.id)],
+        "can_ask_edit": account.status in (AccountStatus.UNDER_REVIEW, AccountStatus.VERIFIED),
         "requirements": {k: {"label": r.label, "allowed": list(r.allowed), "min": r.min_count, "max": r.max_count}
                          for k, r in DOC_RULES.get(account.role, {}).items()},
         "missing": missing_items(db, account),
@@ -182,14 +186,8 @@ def save_profile(db: Session, account: Account, data: dict, *, portal: str):
     return profile
 
 
-def add_document(db: Session, account: Account, *, kind: str, filename: str, data: bytes, upload_dir: Path,
-                 portal: str) -> Document:
-    # A verified NGO cannot change its documents, except a new representative ID from a week before the old one
-    # expires (id_check.py). The old IDs stay for the host's records; the newest one counts.
-    st = id_check.state(db, account) if kind == id_check.ID_KIND and account.status == AccountStatus.VERIFIED else None
-    renewing = bool(st and st["can_upload"])
-    if not renewing:
-        _require_editable(account)
+def check_file(account: Account, kind: str, data: bytes) -> str:
+    """The rules every uploaded document must pass; returns its real content type."""
     rule = DOC_RULES.get(account.role, {}).get(kind)
     if rule is None:
         raise RuleError(f"unknown document type '{kind}'", 422)
@@ -201,6 +199,19 @@ def add_document(db: Session, account: Account, *, kind: str, filename: str, dat
     if ctype not in rule.allowed:
         allowed = ", ".join(t.split("/")[1].upper() for t in rule.allowed)
         raise RuleError(f"{rule.label} must be one of: {allowed}", 415)
+    return ctype
+
+
+def add_document(db: Session, account: Account, *, kind: str, filename: str, data: bytes, upload_dir: Path,
+                 portal: str) -> Document:
+    # A verified NGO cannot change its documents, except a new representative ID from a week before the old one
+    # expires (id_check.py). The old IDs stay for the host's records; the newest one counts.
+    st = id_check.state(db, account) if kind == id_check.ID_KIND and account.status == AccountStatus.VERIFIED else None
+    renewing = bool(st and st["can_upload"])
+    if not renewing:
+        _require_editable(account)
+    ctype = check_file(account, kind, data)
+    rule = DOC_RULES[account.role][kind]
     existing = list(db.scalars(select(Document).where(Document.account_id == account.id, Document.kind == kind)
                                .order_by(Document.created_at)))
     if len(existing) >= rule.max_count and not renewing:
@@ -231,6 +242,8 @@ def delete_document(db: Session, account: Account, doc: Document, *, upload_dir:
                     check_editable: bool = True) -> None:
     if check_editable:
         _require_editable(account)
+    from . import document_edits
+    document_edits.drop(db, db.scalars(select(DocumentEdit).where(DocumentEdit.document_id == doc.id)), upload_dir)
     key = doc.storage_key
     db.delete(doc)
     db.flush()

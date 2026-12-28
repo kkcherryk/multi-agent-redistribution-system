@@ -24,6 +24,13 @@ class NoteIn(BaseModel):
     note: str = Field(max_length=2000)
 
 
+class EditDecision(BaseModel):
+    accept: bool
+    note: str | None = Field(default=None, max_length=2000)
+    expires_on: str | None = Field(default=None, max_length=10)
+    no_expiry: bool = False
+
+
 class EraseIn(BaseModel):
     confirm: str = Field(max_length=20)
 
@@ -77,6 +84,14 @@ def create_admin_app(core: CoreClient, jwt_secret: str, **kwargs) -> FastAPI:
     def set_document_expiry(doc_id: str, body: dict, me: dict = Depends(host)):
         return core.set_document_expiry(doc_id, {"expires_on": body.get("expires_on"),
                                                  "no_expiry": body.get("no_expiry", False), "reviewer_id": me["id"]})
+
+    @app.get("/api/document-edits")
+    def document_edits(_: dict = Depends(host)):
+        return core.document_edits()
+
+    @app.post("/api/document-edits/{edit_id}/decision")
+    def decide_document_edit(edit_id: str, body: EditDecision, me: dict = Depends(host)):
+        return core.decide_document_edit(edit_id, {**body.model_dump(), "reviewer_id": me["id"]})
 
     @app.get("/api/documents/{doc_id}")
     def document(doc_id: str, _: dict = Depends(host)):

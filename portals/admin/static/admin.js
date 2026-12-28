@@ -109,14 +109,77 @@
     return card;
   }
 
+  // A document somebody wants to change: current file and new file side by side
+  function editCard(e) {
+    const card = ui.el("div", { class: "card doc-edit" });
+    const head = ui.el("div", { class: "row" });
+    head.append(ui.el("strong", {}, e.account.display_name), ui.el("span", { class: "note" }, e.account.role.toUpperCase()),
+                ui.el("span", { class: "note" }, `${e.label} - asked ${new Date(e.created_at).toLocaleString()}`));
+    const pair = ui.el("div", { class: "thumbs" });
+    for (const [title, d, id] of [["Current file", e.current, e.current.id], ["New file", e, e.id]]) {
+      const a = ui.el("a", { href: "/api/documents/" + id, target: "_blank", rel: "noopener", title: d.filename });
+      a.append(ui.el("strong", {}, title));
+      if (d.content_type.startsWith("image/")) a.append(ui.el("img", { src: "/api/documents/" + id, alt: title }));
+      a.append(ui.el("div", { class: "doc-edit-name" }, d.filename));
+      pair.append(a);
+    }
+    card.append(head, pair);
+    const msg = ui.el("div", { class: "msg", role: "status" });
+    let date, none;
+    if (e.needs_expiry) {
+      const row = ui.el("div", { class: "row" });
+      date = ui.el("input", { type: "date", value: e.expires_on || "", "aria-label": "Expiry date of the new ID", style: "width:auto" });
+      none = ui.el("input", { type: "checkbox", style: "width:auto" });
+      none.checked = e.expiry_status === "none";
+      const lab = ui.el("label", { class: "row", style: "margin:0" });
+      lab.append(none, document.createTextNode("No expiry date"));
+      row.append(ui.el("span", { class: "note" }, "ID valid until"), date, lab);
+      card.append(row);
+    }
+    const note = ui.el("textarea", { rows: "2", maxlength: "2000", placeholder: "Reason (required to decline)", "aria-label": "Reason" });
+    const row = ui.el("div", { class: "row", style: "margin-top:8px" });
+    const buttons = [["Accept change", true], ["Decline change", false]].map(([label, accept]) => {
+      const b = ui.el("button", { type: "button", class: accept ? "" : "danger" }, label);
+      b.addEventListener("click", async () => {
+        const body = { accept, note: note.value.trim() || null };
+        if (accept && date) Object.assign(body, none.checked ? { no_expiry: true } : { expires_on: date.value || null });
+        buttons.forEach((x) => { x.disabled = true; });
+        try {
+          await ui.api(`/document-edits/${e.id}/decision`, { method: "POST", body: JSON.stringify(body) });
+          await loadQueue();
+        } catch (err) { buttons.forEach((x) => { x.disabled = false; }); msg.textContent = err.message; msg.className = "msg err"; }
+      });
+      return b;
+    });
+    row.append(...buttons);
+    card.append(note, row, msg);
+    return card;
+  }
+
+  let waiting = { apps: 0, edits: 0 };
+  async function loadEdits() {
+    const edits = await ui.api("/document-edits");
+    const box = $("doc-edits");
+    box.replaceChildren();
+    if (edits.length) box.append(ui.el("h2", {}, `Document changes waiting for you (${edits.length})`));
+    edits.forEach((e) => box.append(editCard(e)));
+    waiting.edits = edits.length;
+  }
+
   async function loadQueue() {
+    await Promise.all([loadApplications(), loadEdits()]);
+    const n = waiting.apps + waiting.edits;
+    $("queue-count").textContent = n ? `(${n})` : "";
+  }
+
+  async function loadApplications() {
     const status = $("queue-status").value;
     const items = await ui.api("/review-queue?status=" + encodeURIComponent(status));
     const q = $("queue");
     q.replaceChildren();
     if (!items.length) q.append(ui.el("p", { class: "note" }, "Nothing here."));
     items.forEach((it) => q.append(applicationCard(it)));
-    if (status === "under_review") $("queue-count").textContent = items.length ? `(${items.length})` : "";
+    if (status === "under_review") waiting.apps = items.length;
   }
 
   async function loadAgents() {
@@ -236,6 +299,7 @@
   function showTab(name) {
     for (const b of document.querySelectorAll("#admin-tabs button")) b.classList.toggle("active", b.dataset.tab === name);
     for (const t of ["overview", "help", "ai", "ask", "map", "queue", "listings", "agents-ai", "trust", "simulation", "storage", "agents", "receivers", "accounts", "events", "privacy"]) $("tab-" + t).classList.toggle("hidden", t !== name);
+    if (name === "queue") loadQueue().catch((e) => console.error(e));  // show requests that came in since the page opened
     if (name === "overview" && window.FRSOverview) window.FRSOverview.show(ui, showTab);
     if (name === "simulation" && window.FRSSimulation) window.FRSSimulation.show(ui);
     if (name === "help" && window.FRSHelpDesk) window.FRSHelpDesk.show(ui);
