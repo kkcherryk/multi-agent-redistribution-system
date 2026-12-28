@@ -158,7 +158,7 @@
 
   // Phone photos are large, so they are made smaller first. This also removes the place stored inside the photo.
   async function smaller(file) {
-    const img = await createImageBitmap(file).catch(() => { throw new Error("That file is not a photo. Use a JPEG, PNG or WEBP picture."); });
+    const img = await createImageBitmap(file).catch(() => { throw new Error("That file is not a photo. Please choose a picture."); });
     const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
     c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
@@ -174,7 +174,7 @@
     const row = ui.el("div", { class: "proof-row" }), msg = ui.el("div", { class: "msg err", role: "alert" });
     shots.forEach((_, i) => {
       const pick = ui.el("label", { class: "proof-pick" });
-      const file = ui.el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", capture: "environment" });
+      const file = ui.el("input", { type: "file", accept: window.FRSPicture.accept, capture: "environment" });
       const text = ui.el("span", {}, `Photo ${i + 1}`), pic = ui.el("img", { alt: "" });
       pic.hidden = true;
       pick.append(file, pic, text);

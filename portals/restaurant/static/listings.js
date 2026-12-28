@@ -68,11 +68,10 @@
     field("Description (optional)", ui.el("textarea", { id: "description", name: "description", rows: "2", maxlength: "1000" }), true);
     field("Pickup notes (optional)", ui.el("input", { id: "pickup_notes", name: "pickup_notes", maxlength: "500", placeholder: "e.g. ask for Ramesh at the back door" }), true);
     // food photo: drag a picture onto the box (or click / tap to choose); it is sent with the form
-    const TYPES = ["image/jpeg", "image/png", "image/webp"], MAX = 5 * 1024 * 1024;
     const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
     let photo = null, preview = null;
     const pw = ui.el("div", { style: "grid-column:1/-1" });
-    const pin = ui.el("input", { id: "photo", type: "file", accept: TYPES.join(","), class: "dz-input" });
+    const pin = ui.el("input", { id: "photo", type: "file", accept: window.FRSPicture.accept, class: "dz-input" });
     const zone = ui.el("label", { class: "dropzone", for: "photo", tabindex: "0" });
     const ptitle = touch ? "Tap to choose a food photo" : "Drag and drop a food photo here";
     const pmsg = ui.el("div", { class: "msg" });
@@ -83,17 +82,16 @@
       zone.innerHTML = photo
         ? `<img class="dz-preview" alt="Chosen food photo"><span class="dz-title"></span><span class="dz-sub">${touch ? "Tap" : "Drop another photo or click"} to change</span>`
         : `<svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-           <span class="dz-title"></span><span class="dz-sub">${touch ? "" : "or <u>click to browse</u> &middot; "}JPG, PNG or WebP &middot; up to 5 MB</span>`;
+           <span class="dz-title"></span><span class="dz-sub">${touch ? "" : "or <u>click to browse</u> &middot; "}any picture</span>`;
       zone.querySelector(".dz-title").textContent = photo ? photo.name : ptitle;
       if (photo) zone.querySelector(".dz-preview").src = preview;
       zone.prepend(pin);
     };
-    const takePhoto = (list) => {
-      const file = list && list[0];
+    const takePhoto = async (list) => {
+      let file = list && list[0];
       if (!file) return;
-      pmsg.className = "msg err";
-      if (!TYPES.includes(file.type)) { pmsg.textContent = "Please choose a JPG, PNG or WebP picture."; return; }
-      if (file.size > MAX) { pmsg.textContent = "That photo is larger than 5 MB. Please choose a smaller one."; return; }
+      try { file = await window.FRSPicture.ready(file); }
+      catch (e) { pmsg.className = "msg err"; pmsg.textContent = e.message; return; }
       pmsg.textContent = ""; pmsg.className = "msg";
       photo = file; showPhoto();
     };

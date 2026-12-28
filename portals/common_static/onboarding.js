@@ -262,7 +262,7 @@
 
     // ---- documents
     const ds = section(role === "ngo" ? "Photo verification and documents" : "Photos and verification documents");
-    ds.append(ui.el("p", { class: "note" }, "JPG, PNG or WEBP images; PDF is also accepted for documents. Max 5 MB each."));
+    ds.append(ui.el("p", { class: "note" }, "Any picture works (JPG, PNG, WEBP, AVIF and more); large pictures are made smaller for you. Documents can also be a PDF up to 5 MB."));
     for (const [kind, req] of Object.entries(ob.requirements)) {
       const box = ui.el("div", { class: "doc-kind" });
       const docs = ob.documents.filter((d) => d.kind === kind);
@@ -300,10 +300,7 @@
           onFiles: async (files) => {
             m.textContent = ""; m.className = "msg";
             files = files.slice(0, left);
-            for (const f of files) {
-              const bad = checkFile(f, req.allowed);
-              if (bad) return fail(m, new Error(bad));
-            }
+            try { files = await ready(files, req.allowed); } catch (e) { return fail(m, e); }
             zone.busy(files.length > 1 ? `Uploading ${files.length} files...` : "Uploading " + files[0].name + "...");
             try {
               for (const f of files) {
@@ -351,19 +348,18 @@
       line.append(ui.el("strong", {}, "Your change was not accepted: "), document.createTextNode(d.edit.note || ""));
       box.append(line);
     }
-    const input = ui.el("input", { type: "file", accept: req.allowed.join(","), class: "hidden", "aria-label": "New file for " + req.label });
+    const input = ui.el("input", { type: "file", accept: acceptList(req.allowed), class: "hidden", "aria-label": "New file for " + req.label });
     const edit = ui.el("button", { type: "button", class: "small" }, waiting ? "Change again" : "Edit");
     edit.setAttribute("aria-label", (waiting ? "Change again: " : "Edit ") + d.filename);
     edit.addEventListener("click", () => input.click());
     input.addEventListener("change", async () => {
-      const f = input.files[0];
+      const chosen = input.files[0];
       input.value = "";
-      if (!f) return;
-      const bad = checkFile(f, req.allowed);
-      if (bad) return fail(m, new Error(bad));
+      if (!chosen) return;
       edit.disabled = true;
-      m.className = "msg"; m.textContent = "Sending " + f.name + " to the host...";
+      m.className = "msg"; m.textContent = "Sending " + chosen.name + " to the host...";
       try {
+        const [f] = await ready([chosen], req.allowed);
         const fd = new FormData();
         fd.append("file", f);
         await ui.api(`/documents/${d.id}/edit`, { method: "POST", body: fd });
@@ -384,22 +380,21 @@
   }
 
   // ---- drag-and-drop upload box (also opens the file picker on click, Enter or Space)
-  const KIND = { "image/jpeg": "JPG", "image/png": "PNG", "image/webp": "WEBP", "application/pdf": "PDF" };
-  const MAX_BYTES = 5 * 1024 * 1024;
-  function checkFile(f, allowed) {
-    if (allowed && allowed.length && !allowed.includes(f.type))
-      return `"${f.name}" isn't allowed here. Use ${allowed.map((t) => KIND[t] || t).join(", ")}.`;
-    if (f.size > MAX_BYTES) return `"${f.name}" is ${(f.size / 1048576).toFixed(1)} MB. The limit is 5 MB.`;
-    return "";
+  const PDF = "application/pdf";
+  const acceptList = (allowed) => window.FRSPicture.accept + (allowed.includes(PDF) ? "," + PDF : "");
+  async function ready(files, allowed) {  // checks all of them before the first one is uploaded
+    const out = [];
+    for (const f of files) out.push(await window.FRSPicture.ready(f, allowed.includes(PDF)));
+    return out;
   }
   function dropzone({ accept, multiple, capture, title, onFiles }) {
     const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;  // phones: no dragging, just tap
     const zone = ui.el("label", { class: "dropzone", tabindex: "0" });
-    const input = ui.el("input", { type: "file", accept: (accept || []).join(","), class: "dz-input" });
+    const input = ui.el("input", { type: "file", accept: acceptList(accept), class: "dz-input" });
     if (multiple) input.multiple = true;
     if (capture) input.setAttribute("capture", capture);
     zone.innerHTML = `<svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-      <span class="dz-title"></span><span class="dz-sub">${touch ? "" : "or <u>click to browse</u> &middot; "}${(accept || []).map((t) => KIND[t] || t).join(", ")} &middot; up to 5 MB</span>`;
+      <span class="dz-title"></span><span class="dz-sub">${touch ? "" : "or <u>click to browse</u> &middot; "}${accept.includes(PDF) ? "any picture, or a PDF up to 5 MB" : "any picture"}</span>`;
     if (touch) title = /new ID/.test(title) ? "Tap to choose your new ID" : /replace/i.test(title) ? "Tap to choose a new file" : "Tap to choose " + (multiple ? "files" : "a file");
     zone.querySelector(".dz-title").textContent = title;
     zone.prepend(input);
