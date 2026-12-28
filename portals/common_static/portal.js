@@ -206,7 +206,19 @@
       renderSignedOut();
     });
 
-    try { renderProfile(await api("/me")); } catch { renderSignedOut(); }
+    // The free server sleeps when unused and can take a minute to answer, so never leave the page empty:
+    // with no saved session the form shows at once, otherwise after a short wait.
+    if (window.FRS_DEPLOY && !window.FRS_DEPLOY.hasSession()) return renderSignedOut();
+    const signedInHere = () => !$("dashboard").classList.contains("hidden");  // through the form, while we waited
+    const late = setTimeout(renderSignedOut, 1500);
+    try {
+      const me = await api("/me");
+      clearTimeout(late);
+      if (!signedInHere()) renderProfile(me);
+    } catch {
+      clearTimeout(late);
+      if (!signedInHere()) renderSignedOut();
+    }
   }
 
   document.addEventListener("DOMContentLoaded", init);

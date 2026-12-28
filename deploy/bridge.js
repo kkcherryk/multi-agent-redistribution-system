@@ -3,6 +3,7 @@
   const { base, app } = window.FRS_DEPLOY, KEY = "frs_session_" + app;
   // the installed app forgets a tab's storage whenever the phone closes it; the session itself still ends after 8 hours
   const store = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true ? localStorage : sessionStorage;
+  window.FRS_DEPLOY.hasSession = () => !!store.getItem(KEY);  // lets the page show the sign-in form without asking the server
   const isApi = (u) => typeof u === "string" && u.startsWith("/api/");
   const plain = window.fetch.bind(window);
   const call = async (u, opts = {}) => {
