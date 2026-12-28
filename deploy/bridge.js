@@ -17,17 +17,30 @@
   };
   window.fetch = async (u, opts) => {
     if (!isApi(u)) return plain(u, opts);
-    try { return await call(u, opts); } finally { if (u === "/api/logout") store.removeItem(KEY); }
+    try { return await call(u, opts); } finally { if (u === "/api/logout") { store.removeItem(KEY); forget(); } }
   };
   const blob = async (u) => {
     const res = await call(u);
     if (!res.ok) throw new Error("File not available");
     return URL.createObjectURL(await res.blob());
   };
+  // lists are redrawn every few seconds: keep the pictures already loaded instead of downloading them again
+  const pictures = new Map();
+  const drop = (u) => { const p = pictures.get(u); pictures.delete(u); if (p) p.then(URL.revokeObjectURL, () => {}); };
+  const forget = () => [...pictures.keys()].forEach(drop);
+  const picture = (u) => {
+    if (!pictures.has(u)) {
+      const p = blob(u);
+      pictures.set(u, p);
+      p.catch(() => { if (pictures.get(u) === p) pictures.delete(u); });
+      if (pictures.size > 80) drop(pictures.keys().next().value);
+    }
+    return pictures.get(u);
+  };
   const set = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function (k, v) {
     if (this.tagName === "IMG" && k === "src" && isApi(v)) {
-      blob(v).then((b) => set.call(this, k, b)).catch(() => {});
+      picture(v).then((b) => set.call(this, k, b)).catch(() => {});
       return;
     }
     set.call(this, k, v);
