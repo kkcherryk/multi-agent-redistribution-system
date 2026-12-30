@@ -1,9 +1,63 @@
-# Multi-Agent Food Redistribution System — Prototype
+<h1 align="center">Multi-Agent Food Redistribution System</h1>
 
-Connects restaurants with surplus food to NGOs that collect and distribute it, supervised by a host.
-The phased roadmap is in [PHASES.md](PHASES.md).
+<p align="center"><b>Surplus restaurant food, matched to NGOs before it expires, by software agents that negotiate who collects it.</b></p>
+
+<p align="center">
+![Python](https://img.shields.io/badge/Python-0D1117?style=flat-square&logo=python&logoColor=22D3EE) ![FastAPI](https://img.shields.io/badge/FastAPI-0D1117?style=flat-square&logo=fastapi&logoColor=22D3EE) ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-0D1117?style=flat-square&logo=sqlalchemy&logoColor=22D3EE) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-0D1117?style=flat-square&logo=postgresql&logoColor=22D3EE) ![LangGraph](https://img.shields.io/badge/LangGraph-0D1117?style=flat-square&logo=langchain&logoColor=22D3EE) ![JavaScript](https://img.shields.io/badge/JavaScript-0D1117?style=flat-square&logo=javascript&logoColor=22D3EE)
+<br>
+<a href="https://github.com/kkcherryk/multi-agent-redistribution-system/actions/workflows/tests.yml"><img src="https://github.com/kkcherryk/multi-agent-redistribution-system/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+</p>
+
+<p align="center">
+<a href="https://multiagent-food-redistribution.web.app">Live app</a> ·
+<a href="FRS_demo.mp4">Demo video</a> ·
+<a href="PHASES.md">Design decisions</a> ·
+<a href="SECURITY.md">Security review</a> ·
+<a href="TRUST.md">Trust model</a>
+</p>
+
+## The problem
+
+Restaurants throw away cooked food that is still safe to eat, while NGOs nearby need meals. Matching them by phone is slow, and food expires before anyone collects it. This system connects restaurants with surplus food to NGOs that collect and distribute it, supervised by a host who verifies every participant.
+
+## Highlights
+
+- **Five services, strict boundaries.** Three role-based portals (restaurant, NGO, host), each its own FastAPI app with its own session secret, plus a core data service that is the only owner of shared records.
+- **Multi-agent coordination.** A logistics agent ranks collectors and plans routes; a backup agent rescues food at risk. New food triggers a **Contract-Net** round where NGO agents bid on travel time and trust. People still press Accept.
+- **Trust and risk models.** 0–100 trust scores with plain-language reasons, and a missed-pickup risk model that warns the host early.
+- **Simulator and reinforcement learning.** A discrete-event simulator compares dispatch strategies, and a policy-gradient (REINFORCE) dispatcher learns how much travel, trust, fairness and urgency should count.
+- **Proof of delivery.** Live map tracking, a food check at pickup, and a rotating 6-digit code or QR from the receiver.
+- **Production concerns.** Privacy retention rules, rate limits, CSRF protection, Web Push alerts, 23 languages, and pytest suites on SQLite and PostgreSQL in GitHub Actions.
+
+## Results (simulation)
+
+In the default simulated "busy city" (40 restaurants, 15 NGOs, 80 food posts a day, 3 cities × 5 days):
+
+| Strategy | Food saved |
+|---|---|
+| Random collector | ~76% |
+| Nearest agent | ~76% |
+| **Our agents** (with escalation) | **~94%** |
+| **Learned dispatch** (RL, unseen test cities) | **94.3%**, with the give-back rate down from 15.2% to 14.2% |
+
+These are results from the project's own simulator, not measurements from real donations, and the gain over the baselines comes mainly from escalation (wider alerts and backup collectors), at the cost of more travel. Method and caveats are in [PHASES.md](PHASES.md) (phases 8 and 9).
+
+## My role
+
+Team project with four contributors. I own the repository and am its lead developer: I built phases 1 to 10, including the service architecture, the three portals and core data service, onboarding and listings, the live map, the logistics and backup agents, Contract-Net negotiation, the trust model, the simulator, the reinforcement-learning dispatcher and the hardening work. Teammates contributed trust-scoring refinements and validation rules, the landing page, the AI assistant and chatbot features, and UI improvements.
+
+## Tech stack
+
+**Backend:** Python, FastAPI, SQLAlchemy, Pydantic, PostgreSQL / SQLite, PyJWT, bcrypt
+**AI:** LangGraph coordinator, RAG chatbot (Groq), Contract-Net agents, REINFORCE policy gradient, risk model
+**Frontend:** HTML, CSS, JavaScript, OpenStreetMap, PWA with Web Push
+**Ops:** GitHub Actions, Render, Firebase Hosting
+
+---
 
 ## Architecture
+
+The phased roadmap is in [PHASES.md](PHASES.md).
 
 ```
                     Landing page :8004  (choose Restaurant / NGO / Host)
